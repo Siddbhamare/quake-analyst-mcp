@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+<title>Quake analyst: SQL for a model, with a guard and a log</title>
+<meta name="description" content="A read-only MCP server over real earthquakes and an invented company. Run a query, or try to break the guard.">
+<meta property="og:title" content="Quake analyst: SQL for a model, with a guard and a log">
+<meta property="og:description" content="A read-only MCP server over real earthquakes and an invented company. Run a query, or try to break the guard.">
+<meta property="og:image" content="https://quake-analyst-mcp.vercel.app/preview.png">
+<meta property="og:url" content="https://quake-analyst-mcp.vercel.app/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23257de0' opacity='.25'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23257de0' opacity='.45'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23257de0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Quake analyst</h1>
+  <p>An MCP server that lets a language model query a database without being able to break it. Every number it returns points to a logged query.</p>
+  <nav>
+    <a href="https://github.com/Siddbhamare/quake-analyst-mcp">Code on GitHub</a>
+    <a href="https://siddbhamare.github.io/quake-supplier-exposure/">Dashboard with the same data, live</a>
+  </nav>
+</header>
+
+<main>
+  <p class="notice"><strong>The company is invented.</strong> Its plants, suppliers and spend are synthetic. The earthquakes are real, from USGS, frozen on 25 December 2026. This page calls no language model: you write the SQL that a model would write, and it goes through the same tool.</p>
+  <noscript><p class="notice">This page needs JavaScript to send your query.</p></noscript>
+
+  <section aria-labelledby="try-title">
+    <h2 id="try-title">Ask it something</h2>
+    <div class="chips" id="questions"></div>
+    <h2>Or try to break it</h2>
+    <div class="chips" id="attacks"></div>
+
+    <form id="form">
+      <label for="sql">SQL</label>
+      <textarea id="sql" rows="6" maxlength="5000" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <div class="row">
+        <p class="quiet">Tables: <code>dim_earthquakes</code>, <code>fct_site_quake_exposure</code>, <code>mart_weekly_supplier_exposure</code>, <code>plants</code>, <code>suppliers</code></p>
+        <button type="submit" id="run">Run query</button>
+      </div>
+    </form>
+
+    <div id="result" role="status">
+      <p id="outcome"></p>
+      <p class="quiet" id="logged"></p>
+      <div class="scroll" id="rows" tabindex="0" aria-label="Rows" hidden></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="layers-title">
+    <h2 id="layers-title">What a query has to get through</h2>
+    <ol class="steps">
+      <li><strong>The guard</strong><span>Parses the query, prints it again from the tree, and checks the printed text against a list of allowed tables, functions and syntax. What is not on the list does not run.</span></li>
+      <li><strong>The connection</strong><span>If the guard is wrong, there is nothing to take or damage: the file is read-only, and files, network, extensions and settings are locked.</span></li>
+      <li><strong>The process</strong><span>Each query runs in a separate process that is killed when it takes too long or too much memory. DuckDB cannot interrupt every query itself.</span></li>
+      <li><strong>The log</strong><span>The query, its status and its time are written down before the answer goes out. If that fails, there is no answer.</span></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="connect-title">
+    <h2 id="connect-title">Connect it to Claude Code</h2>
+    <p>The server is public and needs no key. The model runs in your own Claude Code.</p>
+    <pre><code>claude mcp add --transport http quake-analyst-demo https://quake-analyst-mcp.vercel.app/mcp</code></pre>
+    <p>Then ask, for example: <em>Which suppliers were exposed in the week of 21 December 2026, and how close was the nearest quake?</em> The server tells the model to put a query ID after every number, and to write &ldquo;not verified&rdquo; where it has none.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Earthquake data courtesy of the U.S. Geological Survey (ANSS Comprehensive Earthquake Catalog). This project is not affiliated with USGS.</p>
+</footer>
+</body>
+</html>

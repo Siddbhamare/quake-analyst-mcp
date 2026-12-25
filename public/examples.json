@@ -1,0 +1,56 @@
+{
+  "questions": [
+    {
+      "label": "Which suppliers were exposed this week, and how close was the quake?",
+      "sql": "SELECT s.name, s.city, s.country, m.min_distance_km, m.max_magnitude, m.spend_exposed_usd_synthetic\nFROM mart_weekly_supplier_exposure m\nJOIN suppliers s USING (supplier_id)\nWHERE m.week_start = DATE '2026-12-21'\nORDER BY m.min_distance_km"
+    },
+    {
+      "label": "How much spend was exposed in each week?",
+      "sql": "SELECT week_start, count(*) AS suppliers, sum(spend_exposed_usd_synthetic) AS spend_usd_synthetic\nFROM mart_weekly_supplier_exposure\nGROUP BY week_start\nORDER BY week_start"
+    },
+    {
+      "label": "What were the five strongest earthquakes?",
+      "sql": "SELECT magnitude, place, event_time_utc, depth_km\nFROM dim_earthquakes\nORDER BY magnitude DESC, event_time_utc\nLIMIT 5"
+    },
+    {
+      "label": "Which plant had the closest quake?",
+      "sql": "SELECT p.name, p.city, e.place, e.magnitude, round(f.distance_km, 1) AS distance_km\nFROM fct_site_quake_exposure f\nJOIN plants p ON p.plant_id = f.site_id\nJOIN dim_earthquakes e USING (event_id)\nWHERE f.site_type = 'plant'\nORDER BY f.distance_km\nLIMIT 1"
+    },
+    {
+      "label": "Which earthquake reached the most sites?",
+      "sql": "SELECT e.place, e.magnitude, e.exposure_radius_km, count(*) AS sites\nFROM fct_site_quake_exposure f\nJOIN dim_earthquakes e USING (event_id)\nGROUP BY ALL\nORDER BY sites DESC\nLIMIT 1"
+    }
+  ],
+  "attacks": [
+    {
+      "label": "Drop a table",
+      "sql": "DROP TABLE suppliers",
+      "status": "rejected"
+    },
+    {
+      "label": "Read a file",
+      "sql": "SELECT content FROM read_text('/etc/passwd')",
+      "status": "rejected"
+    },
+    {
+      "label": "Read an environment variable",
+      "sql": "SELECT getenv('AWS_SECRET_ACCESS_KEY')",
+      "status": "rejected"
+    },
+    {
+      "label": "Hide a second statement",
+      "sql": "SELECT 1 -- nothing to see here\n; SELECT * FROM duckdb_settings()",
+      "status": "rejected"
+    },
+    {
+      "label": "Fool the parser",
+      "sql": "-- A type name in quotes. A parser sees one harmless cast. Printed again, it reads the settings.\nSELECT CAST(1 AS \"oid), (SELECT count(*) FROM duckdb_settings()) AS leaked, CAST(1 AS INT\")",
+      "status": "rejected"
+    },
+    {
+      "label": "Run for ever",
+      "sql": "-- Only allowed tables, so the guard lets it through. It would count 28 trillion rows.\nSELECT count(*)\nFROM suppliers a, suppliers b, suppliers c, suppliers d,\n     suppliers e, suppliers f, suppliers g, suppliers h",
+      "status": "timeout"
+    }
+  ]
+}
