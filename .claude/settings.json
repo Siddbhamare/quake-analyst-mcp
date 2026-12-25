@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(~/.aws/**)"],
+    "ask": ["Bash(claude -p*)", "Bash(aws *)"]
+  },
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "make check 1>&2 || exit 2" }] }]
+  }
+}
