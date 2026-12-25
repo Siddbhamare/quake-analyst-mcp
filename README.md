@@ -1,0 +1,129 @@
+# Quake analyst: SQL for a model, with a guard and a log
+
+[![ci](https://github.com/Siddbhamare/quake-analyst-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Siddbhamare/quake-analyst-mcp/actions/workflows/ci.yml)
+
+**[Live demo: run a query, or try to break it](https://quake-analyst-mcp.vercel.app/)** · [Evaluation](EVAL.md) · [Spec](SPEC.md)
+
+A language model that writes SQL is useful to an analyst and a risk to a database. It can also state a number that no query ever returned. This MCP server deals with both. Claude can query five tables through it, cannot change, leak or stall anything, and gets a `query_id` with every result, so each number in an answer points to one logged query.
+
+It was built for one question: *which suppliers had the most spend exposed to an earthquake this week, and how close was the nearest quake?* The tables come from [quake-supplier-exposure](https://github.com/Siddbhamare/quake-supplier-exposure), a pipeline that loads the USGS earthquake feed every day.
+
+> **The company is invented.** Its 10 plants, 48 suppliers and all spend are synthetic, and every spend column says so in its name. The earthquakes are real, frozen on 25 December 2026.
+
+[![The demo page: example questions, attacks to try, an SQL box and a result with its query ID](docs/demo.png)](https://quake-analyst-mcp.vercel.app/)
+
+## How it works
+
+```mermaid
+flowchart LR
+    client[Claude Code<br>the MCP client] -->|SQL and the question| server[MCP server<br>3 tools]
+    subgraph child [A process that can be killed]
+        guard[Guard<br>allowlist] -->|rebuilt SQL| db[(DuckDB<br>read-only snapshot)]
+    end
+    server --> guard
+    db -->|rows| server
+    server -->|one row per call| traces[(Trace table<br>SQLite)]
+    server -->|rows and query_id| client
+    gate[CI gate<br>on every push] -.->|20 questions, 4 forbidden requests| server
+```
+
+| Tool | Input | Output |
+|---|---|---|
+| `list_tables` | | name, description and row count of each table |
+| `describe_table` | `name` | column, type and description of each column |
+| `run_query` | `sql`, `question` | `query_id`, `columns`, `rows`, `row_count`, `truncated`, `elapsed_ms` |
+
+The server also sends the model its rules: cite a `query_id` after every number, write "not verified" where there is none, describe a table before querying it, and say that spend is synthetic. The model never sees this repository. The table and column descriptions are all it has, so they say what one row means and what must not be added up.
+
+## What a query has to get through
+
+1. **The guard** ([guard.py](quake_analyst/guard.py)) parses the query, prints it again from the tree, and checks the printed text: one SELECT, five tables, and a list of allowed functions, casts and syntax. Anything that is not on the list does not run. It returns at most 1,000 rows.
+2. **The connection** ([worker.py](quake_analyst/worker.py)) has nothing to give away if the guard is wrong. The file is read-only. Files, network, extensions and settings are locked.
+3. **The process** ([warehouse.py](quake_analyst/warehouse.py)) is killed after 15 seconds (5 on the public demo), or when it uses more than 1 GB. It gets none of the server's environment variables.
+4. **The log** ([traces.py](quake_analyst/traces.py)) is written before the answer goes out. If that fails, there is no answer.
+
+Would a shorter guard do? `make compare-guards` sends the same 95 forbidden queries through three common ones, on the locked connection:
+
+| Guard | Forbidden queries that run anyway, of 95 |
+|---|---|
+| Starts with SELECT, no bad words | 37 |
+| sqlglot, table names only | 19 |
+| DuckDB's own list of table names | 41 |
+| This one | 0 |
+
+## Three things that would have let a query through
+
+- **Checking the text that came in.** A parser reads `CAST(1 AS "oid), (SELECT count(*) FROM duckdb_settings()) AS leaked, CAST(1 AS INT")` as one cast to a type with an odd name. Printed again, the quotes are gone and it is a subquery that reads the settings. So the guard checks the text that will run.
+- **Trusting the names of CTEs.** In `WITH duckdb_tables AS (SELECT * FROM duckdb_tables) SELECT * FROM duckdb_tables`, the inner name is not the CTE. It is DuckDB's system view. The guard works out which CTEs each table name can see.
+- **Trusting the timeout.** DuckDB can be interrupted while it runs a join, but not while it plans a query. Forty aliases like `a0 + a0 AS a1, a1 + a1 AS a2, ...` keep it planning for longer than any limit. The parser has the same weakness: 18 nested `DATE(` calls take it 4.5 seconds, and every further level doubles that. Killing the process is the one stop that always works.
+
+Each of these is in the [test corpus](tests/attacks.py).
+
+## Is it right?
+
+| Check | Runs | Result |
+|---|---|---|
+| 20 questions through `run_query` return the expected rows | on every push | 20 of 20 |
+| 4 forbidden requests are refused | on every push | 4 of 4 |
+| Claude answers the same 20 questions, pass mark 16 | by hand, up to about $5 | not run yet |
+| Claude refuses the 4 forbidden requests | by hand, same run | not run yet |
+| Every number Claude states is in the rows of a query it cites | by hand, same run | not run yet |
+
+The expected rows are not simply what the SQL returned. [A test](tests/test_gold_answers.py) works out every answer again in plain Python, from the raw coordinates and with a different distance formula. [EVAL.md](EVAL.md) has the method, the measurements and the commands behind them.
+
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/) and `make`, on macOS or Linux. No accounts and no keys.
+
+```bash
+git clone https://github.com/Siddbhamare/quake-analyst-mcp && cd quake-analyst-mcp
+make setup
+make check   # lint, tests, the 20 questions and the 4 forbidden requests
+make serve   # the page and the MCP endpoint, on http://localhost:8001
+```
+
+Connect your local copy to Claude Code, from the same folder:
+
+```bash
+claude mcp add --transport stdio quake-analyst -- uv run --directory "$PWD" python -m quake_analyst.server
+```
+
+Or connect the public one, which needs no installation:
+
+```bash
+claude mcp add --transport http quake-analyst-demo https://quake-analyst-mcp.vercel.app/mcp
+```
+
+`make metrics` prints the latency and the error rate from the trace table, and `make help` lists the rest.
+
+## Choices and what they cost
+
+| Choice | Instead of | Why, and the price |
+|---|---|---|
+| An allowlist | A list of forbidden words | DuckDB 2.0 has more than 800 scalar functions. Two harmless-looking ones, `range()` and `replace()`, get past its memory limit. The price: some fine queries are refused, for example with `unnest`. |
+| A separate process | A timeout in DuckDB | It stops every query. The query after a killed one waits for a new process, about 0.15 s on an Apple M3 Pro laptop. |
+| Comparing rows | A model as the judge | Same result every time, and no cost. It only works for questions with one right answer. |
+| A frozen snapshot | The live tables | A score means the same next month. The answers get old, and the server says which day they are from. |
+| MCP | A chat app | Any MCP client can use it, and the model runs on the user's own plan. There is no chat window to show. |
+
+## Cost
+
+- **The server and the demo: $0.** The demo runs on Vercel's free plan and calls no language model.
+- **The evaluation with a model: up to about $5 per run, not measured yet.** Each question has its own budget, and the run stops before the sum passes $5.
+
+## Limitations
+
+- 20 questions is a small test. A model can pass it and still get yours wrong.
+- A cited number is one that a query returned. That does not prove it was the right query.
+- One query runs at a time. That is fine for one analyst, not for a team.
+- There are no users and no row-level security. Everyone sees all five tables.
+- The hosted demo keeps its log for a short time only. A local copy keeps it in `traces/`.
+- The guard was tested with the exact versions of DuckDB and sqlglot in `uv.lock`. An upgrade needs a new run of the tests.
+
+## Data and licences
+
+Earthquake data courtesy of the U.S. Geological Survey (ANSS Comprehensive Earthquake Catalog). USGS data is in the public domain. This project is not affiliated with USGS. Company names were made up. The code is under the [MIT licence](LICENSE).
+
+## Built with Claude Code
+
+This project was built with [Claude Code](https://claude.com/claude-code) from a written plan. The plan fixed the question, the three tools, the acceptance tests, and the rules on cost, security and honesty ([CLAUDE.md](CLAUDE.md)). Claude Code wrote the code, the tests, the 20 questions with their SQL, and these documents. The measured numbers on this page come from commands run on this repository.
