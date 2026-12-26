@@ -7,8 +7,8 @@
 | M2 MCP server | done | `tests/test_server.py` |
 | M3 Traces and limits | done | `tests/test_traces.py`, `tests/test_worker.py`, `make metrics` |
 | M4 Tool evaluation and CI gate | done | `make eval-tools`, the `ci` workflow |
-| M5 Evaluation with Claude | written and tested offline, **not run** | `eval/run_llm.py`, `eval/score_llm.py`, `tests/test_llm_eval.py` |
-| M6 Failure analysis | waits for the first run of M5 | `EVAL.md` |
+| M5 Evaluation with Claude | done, 20 of 20 | `make eval-llm`, `make score-llm`, `EVAL.md` |
+| M6 Failure analysis | first run analysed, two proposals are open | `EVAL.md` |
 | Demo page (added to the plan) | done | `public/`, `make test-page` |
 
 ## Changes from the original plan
@@ -20,6 +20,6 @@
 - **Two more tables:** `dim_earthquakes`, because questions about all quakes need it, and `fct_site_quake_exposure` with distances for plants as well.
 
 ## Next
-1. Run the evaluation with Claude, list the failures by cause, and change the table and column descriptions first.
+1. Decide on the two proposals in section 4 of `EVAL.md`, then run the evaluation again.
 2. Ask each question several times, to see how much the score varies.
 3. Row-level security: one view per analyst group, chosen by the server and not by the model.

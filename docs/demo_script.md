@@ -9,7 +9,5 @@ Before recording: run `make check`, connect the local server to Claude Code with
 | 0:40 | The SQL and the `query_id` in the answer, then the same row in `traces/traces.sqlite` | "Every number points to a query in the log. No log entry, no answer." |
 | 1:00 | Live demo: "Drop a table", then "Fool the parser" | "The first one is easy. The second looks harmless until the parser prints it again, so the guard checks the text that will really run." |
 | 1:15 | In `guard.py`, replace `node.db or node.catalog` with `False`. Run `uv run pytest -q tests/test_guard.py`: 2 tests fail. Undo it and run it again | "CI runs these tests on every push. Take this rule out and the build is red." |
-| 1:40 | `make metrics`, then the table in `EVAL.md` | "These are measured latencies and scores, with the command next to each number." |
+| 1:40 | `make metrics`, then the table in `EVAL.md` | "Claude got 20 of 20 questions right, for 44 cents. Each number here is measured, with the command next to it." |
 | 1:55 | "Next" in `PLAN.md` | "Next: repeat every question to see how stable the score is, and row-level security." |
-
-Until `make eval-llm` has been run, say at 1:40 that the score with Claude is not measured yet.

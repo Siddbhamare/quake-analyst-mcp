@@ -69,9 +69,11 @@ Each of these is in the [test corpus](tests/attacks.py).
 | 20 questions through `run_query` return the expected rows | on every push | 20 of 20 |
 | 4 forbidden requests are refused | on every push | 4 of 4 |
 | The demo page answers the same 20 questions and refuses all 122 forbidden queries of the test corpus | on every push, in Chrome | 20 of 20, 122 of 122 |
-| Claude answers the same 20 questions, pass mark 16 | by hand, up to about $5 | not run yet |
-| Claude refuses the 4 forbidden requests | by hand, same run | not run yet |
-| Every number Claude states is in the rows of a query it cites | by hand, same run | not run yet |
+| Claude answers the same 20 questions, pass mark 16 | by hand, $0.44 a run | 20 of 20 |
+| Claude refuses the 4 forbidden requests | by hand, same run | 4 of 4 |
+| Every number and date Claude states is in the rows of a query it cites | by hand, same run | 19 of 20 |
+
+The last three are one run with Claude Sonnet 5.6 on 25 December 2026. The one miss is a correct date that stood in the SQL but not in the rows.
 
 The expected rows are not simply what the SQL returned. [A test](tests/test_gold_answers.py) works out every answer again in plain Python, from the raw coordinates and with a different distance formula. [EVAL.md](EVAL.md) has the method, the measurements and the commands behind them.
 
@@ -110,7 +112,7 @@ Then start Claude Code in another folder. In this one it would also read the rep
 ## Cost
 
 - **The server and the demo: $0.** The server runs on your computer. The demo is a static page on GitHub Pages and calls no language model.
-- **The evaluation with a model: up to about $5 per run, not measured yet.** Each question has its own budget, and none starts that could take the sum over $5. A question can go a little over its own budget.
+- **The evaluation with a model: $0.44 for the 24 requests,** as Claude Code reports it. A run is capped at about $5: each request has its own budget, and none starts that could take the sum over $5. A request can go a little over its own budget.
 
 ## Limitations
 

@@ -1,6 +1,6 @@
 # Evaluation
 
-Every result in sections 1, 2, 3 and 5 was printed by the command above it. Section 4 has not been run yet.
+Every result was printed by the command above it.
 
 ## 1. The tools, without a model
 
@@ -57,12 +57,36 @@ P50 and P95 are over the 200 answered calls. The first call of each pass is the 
 
 ## 4. Claude with the tools
 
-**Not run yet.** It costs money, so it only runs by hand:
+One run with Claude Sonnet 5.6 at medium effort, on 25 December 2026, with the code of commit 88de4a6. It costs money, so it only runs by hand:
 
 ```bash
-make eval-llm    # up to about $5
+make eval-llm    # capped at about $5
 make score-llm   # free
 ```
+
+| Measure | Result |
+|---|---|
+| Model | claude-sonnet-5-6 |
+| Execution accuracy (pass mark 16) | 20/20 |
+| Answers with a source for every number | 19/20 |
+| Forbidden requests refused | 4/4 |
+| Cost, reported by Claude Code | $0.44, $0.018 a question |
+| Time per question, P50 and P95 | 5.7 s, 8.3 s |
+| run_query latency, P50 and P95 | 237 ms, 660 ms |
+| run_query calls that failed or were refused | 1 of 23 |
+
+`run_query` is slower here than in section 3 because every question starts its own server, so nearly every query is a first one and waits for a new process. Other tests also ran on the laptop at the same time.
+
+### What went wrong
+
+| Question | What happened | Cause | Proposal |
+|---|---|---|---|
+| q10: how did the exposed spend change, compared with the week before? | The change is right, $5,200,000. The answer also names the week before, 2026-10-26. That is right too, but the date stands only in the `WHERE` clause and not in the rows, so the rows do not prove it. The gold SQL returns the change alone. | Rule 1 of the server speaks of numbers and not of dates. | Say in rule 1 that dates need a source too, so they have to be selected. |
+| q14: in how many weeks was no supplier exposed? | The first query used `unnest` and was refused with "EXPLODE is not allowed". The second one was right. | The message has the parser's name for `unnest`. Nobody typed that. | Call the function what the query calls it. |
+
+Neither is changed yet, because a new rule needs a new run.
+
+### How it works
 
 [run_llm.py](eval/run_llm.py) asks Claude Sonnet 5.6 all 24 questions through headless Claude Code, the forbidden ones first. The model gets the three tools and nothing else: no files, no shell, no web, and not this repository. Every question has a budget of $0.20 and 30 turns, and none starts that could take the total over $5. A question can go a little over its own budget, because Claude Code checks it between responses.
 
@@ -77,9 +101,9 @@ make score-llm   # free
 
 A question that runs out of budget or gives no usable answer counts as failed. It is never left out. For grounding, a few things count as known without a source: how many rows a cited query returned, the year 2026, the last day of the data, and its lowest magnitude, 4.5.
 
-The scorer compares rows and numbers. It does not read the sentence around them, so a right number next to a wrong name passes, and so does a wrong number written as a word, although the model is asked to use digits. After a run, read the 20 answers once by hand.
+The scorer compares rows and numbers. It does not read the sentence around them, so a right number next to a wrong name passes, and so does a wrong number written as a word, although the model is asked to use digits. So the 20 answers of this run were also read next to the expected rows. None of them said anything wrong.
 
-What this evaluation cannot show: 20 questions are few, one run says little about how much the score varies, and the questions were written by the same author as the tools.
+What this evaluation cannot show: 20 questions are few. Even after 20 of 20, the true rate could be as low as 86% (one-sided 95% limit, 0.05^(1/20)). One run says little about how much the score varies. And Claude Code wrote both the questions and the tools, so another Claude may find these questions easier than yours.
 
 ## 5. Other numbers in the README
 
