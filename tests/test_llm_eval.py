@@ -1,6 +1,7 @@
 """The paid evaluation, without paying: the command is checked but never run, and the scorer reads saved outputs."""
 
 import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +20,7 @@ def fake_claude(cost):
         assert run_llm.ROOT not in Path(options["cwd"]).parents  # our CLAUDE.md would help the model
         assert options["env"]["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1"  # and the user's own one would change it
         assert options["env"]["PATH"]
+        assert options["stdin"] == subprocess.DEVNULL  # otherwise each question waits 3 s for input
         return SimpleNamespace(stdout=json.dumps({"total_cost_usd": cost}) if cost is not None else "crash", stderr="")
 
     return run, calls

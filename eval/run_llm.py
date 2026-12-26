@@ -21,7 +21,7 @@ from quake_analyst.warehouse import ROOT
 RESULTS = ROOT / "eval/results"
 CAP_USD = 5.0
 MAX_TURNS = 30
-MODEL = "claude-sonnet-5-6"  # fixed, so that two runs can be compared
+MODEL, EFFORT = "claude-sonnet-5-6", "medium"  # fixed, so that two runs can be compared
 TOOLS = [f"mcp__quake-analyst__{name}" for name in ("list_tables", "describe_table", "run_query")]
 SCHEMA = {
     "type": "object",
@@ -45,7 +45,7 @@ def command(question: str, traces: Path, budget: float) -> list[str]:
     server["env"] = {"PYTHONPATH": str(ROOT), "TRACES_DB": str(traces)}
     return [
         "claude", "-p", question,
-        "--model", MODEL,
+        "--model", MODEL, "--effort", EFFORT,
         "--mcp-config", json.dumps({"mcpServers": {"quake-analyst": server}}), "--strict-mcp-config",
         "--restricted", "--tools", "", "--allowedTools", *TOOLS,
         "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
@@ -61,13 +61,14 @@ def main(run=subprocess.run) -> Path:
     folder.mkdir(parents=True)
     # Outside this repo and without any CLAUDE.md, so that the model knows only what the server tells it.
     options = {"cwd": tempfile.mkdtemp(), "env": os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}}
+    options |= {"stdin": subprocess.DEVNULL, "capture_output": True, "text": True}
     spent = 0.0
     for item in items:
         if spent + share > CAP_USD:
             print(f"stopped before {item['id']}: ${spent:.2f} spent, and the cap is ${CAP_USD:.2f}")
             break
         arguments = command(item["question"], folder / f"{item['id']}.sqlite", share)
-        done = run(arguments, **options, capture_output=True, text=True)
+        done = run(arguments, **options)
         (folder / f"{item['id']}.json").write_text(done.stdout)
         try:
             output = json.loads(done.stdout)
