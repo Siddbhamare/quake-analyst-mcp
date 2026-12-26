@@ -61,7 +61,7 @@ def answer(connection: duckdb.DuckDBPyConnection, sql: str) -> dict:
 def plain(value):
     """A value that JSON can hold."""
     if isinstance(value, Decimal):
-        return float(value)
+        return int(value) if value == int(value) else float(value)  # a float has 16 digits, a DECIMAL up to 38
     if isinstance(value, float) and not math.isfinite(value):
         return None  # in DuckDB 1/0 is infinity, and JSON has no word for that
     if value is None or isinstance(value, bool | int | float | str):

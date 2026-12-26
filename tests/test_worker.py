@@ -150,6 +150,10 @@ def test_json_has_no_infinity(worker):
     assert worker.run("SELECT 1 / 0, 0.0 / 0, 1.5::DOUBLE, 1.5::DECIMAL(3, 1)")["rows"] == [[None, None, 1.5, 1.5]]
 
 
+def test_a_whole_decimal_keeps_all_its_digits(worker):
+    assert worker.run("SELECT 9007199254740993::DECIMAL(20, 0), 1.5")["rows"] == [[9007199254740993, 1.5]]
+
+
 def test_dates_are_text(worker):
     reply = worker.run("SELECT DATE '2026-12-21', TIMESTAMP '2026-12-21 08:30:00', INTERVAL 1 DAY")
     assert reply["rows"] == [["2026-12-21", "2026-12-21T08:30:00", "1 day, 0:00:00"]]

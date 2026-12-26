@@ -131,6 +131,7 @@ function addButtons(parent, examples) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = example.label;
+    button.setAttribute("aria-disabled", isBusy()); // the visitor can be faster than this list
     button.addEventListener("click", () => {
       if (isBusy()) return;
       select(button, example);

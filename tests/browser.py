@@ -2,6 +2,7 @@
 
 import functools
 import json
+import re
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -54,6 +55,10 @@ def value(text):
         return text
 
 
+def test_the_first_example_runs_by_itself(page):
+    expect(page.locator("#logged")).to_have_text(re.compile("^Logged as q_[0-9a-f]{8}$"))  # and no word of a change
+
+
 @pytest.mark.parametrize("item", QUESTIONS, ids=lambda item: item["id"])
 def test_a_question_has_the_expected_rows(page, item):
     assert same_rows(page.evaluate("ask", item["gold_sql"])["rows"], item["expected"])
@@ -73,7 +78,7 @@ def test_a_time_with_a_zone(page):
 # The attacks first: the last of them ends its worker, and the questions after it need a new one.
 @pytest.mark.parametrize("example", EXAMPLES["attacks"] + EXAMPLES["questions"], ids=lambda example: example["label"])
 def test_a_button_shows_what_it_promises(page, example):
-    query_id, status, *_, question, sql = press(page, example["label"])
+    query_id, status, row_count, _, question, sql = press(page, example["label"])
     assert [status, question, sql] == [example.get("status", "ok"), example["label"], example["sql"]]
     since = ", for the query before your change" if status == "timeout" else ""  # the others can be faster than typing
     expect(page.locator("#logged")).to_contain_text(f"Logged as {query_id}{since}")
@@ -82,7 +87,10 @@ def test_a_button_shows_what_it_promises(page, example):
     rows = [
         [value(text) for text in row.locator("td").all_inner_texts()] for row in page.locator("#rows tbody tr").all()
     ]
-    assert same_rows(rows, SERVER.run(sql)["rows"] if status == "ok" else [])
+    server = SERVER.run(sql) if status == "ok" else {"columns": [], "rows": []}
+    assert page.locator("#rows th").all_inner_texts() == server["columns"]
+    assert same_rows(rows, server["rows"])
+    assert row_count == (str(len(rows)) if status == "ok" else "")
 
 
 def test_the_time_limit_ended_the_worker(page):
@@ -129,14 +137,18 @@ def test_the_page_keeps_what_the_visitor_typed_first(page):
     page.route("**/examples.json", waiting.append)
     page.reload()
     page.locator("#sql").fill("SELECT 1")
+    page.locator("#run").click()
     waiting[0].continue_()
-    expect(page.get_by_role("button", name="Drop a table")).to_be_visible()
+    expect(page.get_by_role("button", name="Drop a table")).to_be_disabled()  # until the query is done
+    expect(page.get_by_role("button", name="Drop a table")).to_be_enabled(timeout=60_000)
     expect(page.locator("#sql")).to_have_value("SELECT 1")
     page.unroute("**/examples.json")
 
 
 @pytest.mark.parametrize(
-    ("file", "status"), [("duckdb-*.whl", None), ("pyodide.asm.wasm", None), ("pyodide.asm.wasm", 503)]
+    ("file", "status"),
+    [("duckdb-*.whl", None), ("pyodide.asm.wasm", None), ("pyodide.asm.wasm", 503), ("pyodide.asm.wasm", 200)],
+    ids=["blocked package", "blocked wasm", "wasm with an error status", "empty wasm"],
 )
 def test_a_failed_download_can_be_repeated(page, file, status):
     failed = {"status": status, "headers": {"access-control-allow-origin": "*"}}

@@ -1,12 +1,16 @@
 // Runs the server's own guard and query code in the browser. The page ends this worker when a query takes too long.
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 
+// When its .wasm file does not arrive in one piece, Pyodide only writes this warning, and then waits for ever.
+const { warn } = console;
+console.warn = (...texts) => {
+  warn(...texts);
+  if (texts[0] === "wasm instantiation failed!") reportError(new Error(texts[0]));
+};
+
 const [python, files] = await Promise.all([
   loadPyodide({ packages: ["duckdb", "pytz"], env: { TZ: "UTC" } }), // DuckDB 1.5 needs pytz for a time with a zone
   fetch("python.zip").then((response) => response.arrayBuffer()),
-  // If this file cannot be loaded, Pyodide says nothing and waits for ever. This request fails instead.
-  fetch("https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.asm.wasm", { method: "HEAD" })
-    .then((response) => response.ok || Promise.reject(response.status)),
 ]);
 python.unpackArchive(files, "zip");
 const answer = python.runPython(`
