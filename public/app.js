@@ -99,7 +99,8 @@ async function run() {
     const started = performance.now();
     const { status, error, columns, rows, truncated } = await ask(sql);
     const ms = Math.round(performance.now() - started);
-    const logged = `Logged as ${log(status, rows?.length ?? "", ms, asked, sql)}`;
+    const since = $("sql").value === sql ? "" : ", for the query before your change";
+    const logged = `Logged as ${log(status, rows?.length ?? "", ms, asked, sql)}${since}`;
     if (status === "ok") {
       const count = `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"}`;
       const cut = truncated ? " (there are more, 1,000 is the limit)" : "";
@@ -108,7 +109,7 @@ async function run() {
       show(status, error, logged);
     }
   } catch {
-    show("No answer.", "Python and DuckDB come from cdn.jsdelivr.net, and could not be loaded. Try again in a moment.", "");
+    show("No answer.", "Python and DuckDB could not start. They come from cdn.jsdelivr.net, and need a current browser.", "");
   }
   setBusy(false);
 }

@@ -68,7 +68,7 @@
     <ol class="steps">
       <li><strong>The guard</strong><span>Parses the query, prints it again from the tree, and checks the printed text against a list of allowed tables, functions and syntax. What is not on the list does not run.</span></li>
       <li><strong>The connection</strong><span>If the guard is wrong, the damage stays small: the file is read-only, and files, network, extensions and settings are locked.</span></li>
-      <li><strong>The process</strong><span>Each query runs in a separate process that is killed when it takes too long or too much memory. DuckDB cannot interrupt every query itself. On this page the process is a web worker, and it has 5 seconds.</span></li>
+      <li><strong>The process</strong><span>Each query runs in a separate process that is killed when it takes too long or too much memory. DuckDB cannot interrupt every query itself. On this page the process is a web worker. It has 5 seconds, and no memory limit.</span></li>
       <li><strong>The log</strong><span>The query, its status and its time are written down before the answer goes out. If that fails, there is no answer.</span></li>
     </ol>
   </section>

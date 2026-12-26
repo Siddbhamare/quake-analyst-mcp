@@ -74,7 +74,8 @@ def test_a_time_with_a_zone(page):
 def test_a_button_shows_what_it_promises(page, example):
     query_id, status, *_, question, sql = press(page, example["label"])
     assert [status, question, sql] == [example.get("status", "ok"), example["label"], example["sql"]]
-    expect(page.locator("#logged")).to_have_text(f"Logged as {query_id}")
+    since = ", for the query before your change" if status == "timeout" else ""  # the others can be faster than typing
+    expect(page.locator("#logged")).to_contain_text(f"Logged as {query_id}{since}")
     expect(page.locator("#outcome")).to_contain_text(OUTCOMES[status])
     expect(page.locator("#rows")).to_be_visible(visible=status == "ok")
     rows = [
@@ -109,6 +110,12 @@ def test_html_in_a_result_is_only_text(page):
     expect(page.locator("#rows td")).to_have_text("<b>bold</b>")
 
 
+def test_the_page_says_when_rows_are_missing(page):
+    page.locator("#sql").fill("SELECT event_id FROM dim_earthquakes")
+    press(page, "Run query")
+    expect(page.locator("#outcome")).to_contain_text("1,000 rows (there are more, 1,000 is the limit)")
+
+
 def test_the_page_keeps_what_the_visitor_typed_first(page):
     waiting = []
     page.route("**/examples.json", waiting.append)
@@ -124,7 +131,7 @@ def test_the_page_keeps_what_the_visitor_typed_first(page):
 def test_a_failed_download_can_be_repeated(page, file):
     page.route(f"**/{file}", lambda route: route.abort())
     page.reload()
-    expect(page.locator("#outcome")).to_contain_text("could not be loaded", timeout=60_000)
+    expect(page.locator("#outcome")).to_contain_text("could not start", timeout=60_000)
     page.unroute(f"**/{file}")
     page.get_by_role("button", name="Run query").click()
     expect(page.locator("#outcome")).to_contain_text("Answered:", timeout=60_000)

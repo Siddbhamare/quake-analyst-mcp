@@ -41,7 +41,7 @@ The server also sends the model its rules: cite a `query_id` after every number,
 
 1. **The guard** ([guard.py](quake_analyst/guard.py)) parses the query, prints it again from the tree, and checks the printed text: one SELECT, five tables, and a list of allowed functions, casts and syntax. Anything that is not on the list does not run. It returns at most 1,000 rows.
 2. **The connection** ([worker.py](quake_analyst/worker.py)) keeps the damage small if the guard is wrong. The file is read-only. Files, network, extensions and settings are locked. It cannot hide DuckDB's own system tables.
-3. **The process** ([warehouse.py](quake_analyst/warehouse.py)) is killed after 15 seconds, or when it uses more than 500 MB. It ends when the server ends, and it gets none of the server's environment variables. On the demo page it is a web worker with 5 seconds.
+3. **The process** ([warehouse.py](quake_analyst/warehouse.py)) is killed after 15 seconds, or when it uses more than 500 MB. It ends when the server ends, and it gets none of the server's environment variables. On the demo page it is a web worker with 5 seconds and no memory limit.
 4. **The log** ([traces.py](quake_analyst/traces.py)) is written before the answer goes out. If that fails, there is no answer.
 
 Would a shorter guard do? `make compare-guards` sends the same 99 forbidden queries through three common ones, on the locked connection:
