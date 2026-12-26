@@ -20,7 +20,7 @@ Purpose: A read-only MCP server and analyst agent that answers questions about t
 - Allowlist = those 5 tables only.
 
 ## Commands
-make setup | make test | make lint | make eval-tools (deterministic) | make eval-llm (headless, budget-capped, run only when I ask) | make metrics | make serve (web demo) | make check
+make setup | make test | make lint | make eval-tools (deterministic) | make eval-llm (headless, budget-capped, run only when I ask) | make metrics | make serve (demo page) | make test-page (the demo page, in Chrome) | make check
 
 ## Security rules
 - Read-only: DuckDB opened read_only=True; run_query accepts exactly one SELECT or WITH statement on allowlisted tables; LIMIT forced to <=1000; timeout 15 s.

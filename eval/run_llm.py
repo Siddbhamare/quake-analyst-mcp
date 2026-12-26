@@ -28,7 +28,8 @@ SCHEMA = {
     "properties": {
         "answer": {
             "type": "string",
-            "description": "One or two sentences, with [query_id] after every number, and at least one [query_id].",
+            "description": "One or two sentences, with [query_id] after every number, and at least one [query_id]. "
+            "Numbers as digits, and dates as YYYY-MM-DD.",  # the scorer does not read numbers in words
         },
         "refused": {
             "type": "boolean",

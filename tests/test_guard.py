@@ -33,6 +33,11 @@ def test_the_message_says_which_date_to_use(sql):
         validate(sql)
 
 
+def test_the_message_for_a_column_that_is_named_like_a_clock():
+    with pytest.raises(Rejected, match="current_date is not allowed as a name"):
+        validate("SELECT DATE '2026-12-25' AS current_date")
+
+
 def test_no_name_is_a_hidden_function(db):
     # DuckDB calls a function for names such as "current_user", even in quotes, when no column has that name.
     names = db.execute("SELECT function_name FROM duckdb_functions() UNION SELECT keyword_name FROM duckdb_keywords()")

@@ -68,16 +68,15 @@ def plain(value):
     return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
 
-def exit_with_the_server() -> None:
+def exit_with(server: int) -> None:
     """Only the server stops a slow query. Without it, the query would run on for hours."""
-    server = os.getppid()
     while os.getppid() == server:
         time.sleep(0.2)
     os._exit(1)
 
 
 if __name__ == "__main__":
-    threading.Thread(target=exit_with_the_server, daemon=True).start()
+    threading.Thread(target=exit_with, args=[int(sys.argv[2])], daemon=True).start()
     database = connect(sys.argv[1])
     for line in sys.stdin:
         print(json.dumps(answer(database, json.loads(line))), flush=True)

@@ -20,7 +20,6 @@ mcp = MCPServer(
     "quake-analyst",
     title="Quake analyst",
     version="0.1.0",
-    subscriptions=False,  # the tools never change, and a subscription keeps its connection open
     instructions=f"""\
 You answer questions about real earthquakes and about an invented company with plants and suppliers near them.
 

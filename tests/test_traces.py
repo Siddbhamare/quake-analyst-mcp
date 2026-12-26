@@ -40,15 +40,6 @@ def test_unknown_status_is_refused(db):
         add(db, "fine", 1)
 
 
-def test_the_demo_keeps_only_the_newest_rows(db, monkeypatch):
-    """Its disk is small, and when a row cannot be written, no call gets an answer."""
-    monkeypatch.setattr(traces, "ON_VERCEL", True)
-    monkeypatch.setattr(traces, "DEMO_ROWS", 3)
-    for ms in range(10):
-        add(db, "ok", ms)
-    assert [row["latency_ms"] for row in traces.connect(db).execute("select * from traces")] == [7, 8, 9]
-
-
 def test_metrics_match_hand_computed_values(db):
     # 20 ok calls with latencies 1..20 ms. Nearest rank: P50 is the 10th value, P95 is the 19th.
     for ms in range(1, 21):

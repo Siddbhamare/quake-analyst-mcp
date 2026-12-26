@@ -1,11 +1,11 @@
 .env
 .env.*
 .venv/
-.vercel/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
 traces/
 eval/results/
+public/python.zip
 *.duckdb.wal
 .DS_Store

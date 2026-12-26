@@ -5,12 +5,12 @@ import signal
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import duckdb
 import pytest
 from attacks import BOMBS, FORBIDDEN, SITES
 
+from quake_analyst import warehouse
 from quake_analyst import worker as child
 from quake_analyst.warehouse import SNAPSHOT, Worker
 
@@ -167,15 +167,18 @@ import threading, time
 from quake_analyst.warehouse import Worker
 worker = Worker()
 threading.Thread(target=worker.run, args=[{sql!r}], daemon=True).start()
-time.sleep(1)
+while worker.child is None:
+    pass
+time.sleep({seconds})
 print(worker.child.pid, flush=True)
 time.sleep(60)
 """
 
 
-def test_a_running_query_does_not_outlive_the_server():
+@pytest.mark.parametrize("seconds", [0, 1], ids=["the process has just started", "the query is running"])
+def test_a_query_does_not_outlive_the_server(seconds):
     """When Claude Code closes, it ends the server. Then nobody is left to stop the query from outside."""
-    command = [sys.executable, "-c", SERVER.format(sql=BOMBS["cross join"])]
+    command = [sys.executable, "-c", SERVER.format(sql=BOMBS["cross join"], seconds=seconds)]
     server = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     query = int(server.stdout.readline())
     server.kill()
@@ -186,26 +189,35 @@ def test_a_running_query_does_not_outlive_the_server():
         raise
 
 
-def test_nobody_waits_long_for_the_queries_of_others():
-    """And not all at once: the web server has 40 threads, and the page and the other tools need some of them."""
-    worker = Worker(seconds=0.5)
-
-    def wait(_) -> float:
-        started = time.monotonic()
-        assert worker.run("SELECT 1")["error"] == "busy with other queries: try again in a moment"
-        return time.monotonic() - started
-
-    with worker.lock, ThreadPoolExecutor(30) as threads:  # another query is running
-        waits = list(threads.map(wait, range(30)))
-    assert sum(seconds < 0.4 for seconds in waits) == 10
-    assert max(waits) < 1
-
-
 def test_a_process_that_dies_during_a_query_gets_one_more_try(worker, tmp_path):
     broken = Worker()
     broken.command = [broken.command[0], "-c", f"input(); open({str(tmp_path / 'tries')!r}, 'a').write('x')"]
     assert broken.run("SELECT 1") == {"status": "error", "error": "the database did not start"}
     assert (tmp_path / "tries").read_text() == "xx"
+
+
+def test_no_question_gets_the_answer_to_an_earlier_one(monkeypatch):
+    """Whatever goes wrong while the server waits, a late answer must not stay in the pipe."""
+
+    def broken(_):
+        raise RuntimeError
+
+    worker = Worker()
+    with monkeypatch.context() as patch, pytest.raises(RuntimeError):
+        patch.setattr(warehouse, "memory", broken)
+        worker.run("SELECT 'first'")  # starting the process takes longer than 50 ms, so the memory check runs
+    assert worker.run("SELECT 'second'")["rows"] == [["second"]]
+
+
+def test_queries_work_where_memory_cannot_be_measured(monkeypatch):
+    """A sandbox on macOS does not start ps, for example."""
+
+    def refused(*_, **__):
+        raise PermissionError
+
+    monkeypatch.setattr(warehouse.subprocess, "run", refused)
+    monkeypatch.setattr(warehouse.Path, "read_text", refused)
+    assert warehouse.memory(os.getpid()) == 0
 
 
 def test_a_broken_database_ends_the_process():

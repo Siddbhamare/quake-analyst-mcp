@@ -1,13 +1,10 @@
 """One SQLite row per tool call. A number in an answer is only as good as the row it points to."""
 
-import json
 import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-ON_VERCEL = "VERCEL" in os.environ  # there, /tmp is the only folder that can be written to, and it does not last
-DEMO_ROWS = 1000  # /tmp is small. Without a limit, a flood of queries would fill it, and then no call gets an answer
 SCHEMA = """
 create table if not exists traces (
     ts          text not null,
@@ -27,7 +24,7 @@ INSERT = f"insert into traces values ({', '.join(f':{column}' for column in COLU
 
 
 def default_path() -> Path:
-    return Path(os.environ.get("TRACES_DB", "/tmp/traces.sqlite" if ON_VERCEL else "traces/traces.sqlite"))  # noqa: S108
+    return Path(os.environ.get("TRACES_DB", "traces/traces.sqlite"))
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
@@ -41,13 +38,9 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 def record(path: Path | None = None, **fields) -> None:
     row = dict.fromkeys(COLUMNS) | {"ts": datetime.now(UTC).isoformat(timespec="milliseconds")} | fields
-    if ON_VERCEL:
-        print(json.dumps(row), flush=True)  # so that the row at least reaches Vercel's log
     connection = connect(path)
     try:
         with connection:
             connection.execute(INSERT, row)
-            if ON_VERCEL:
-                connection.execute("delete from traces where rowid <= last_insert_rowid() - ?", [DEMO_ROWS])
     finally:
         connection.close()

@@ -121,6 +121,8 @@ def _render(tree: exp.Expression) -> str:
 
 def _check(node: exp.Expression) -> None:
     name = node.name.lower() if isinstance(node, (exp.Anonymous, exp.Identifier)) else ""
+    if name in CLOCK_NAMES and node.arg_key == "alias":
+        raise Rejected(f"{name} is not allowed as a name: use another one")
     if isinstance(node, CLOCK) or name in CLOCK_NAMES or (name == "now" and isinstance(node, exp.Anonymous)):
         raise Rejected(f"the data ends on {AS_OF}: write DATE '{AS_OF}' instead of asking for the current time")
     if name in SESSION_NAMES:

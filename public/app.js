@@ -9,7 +9,42 @@ const OUTCOMES = {
 };
 // 2026 stays 2026 and 0.00001 does not become 0.
 const NUMBER = { useGrouping: "min2", maximumFractionDigits: 4, maximumSignificantDigits: 6, roundingPriority: "morePrecision" };
+const SECONDS = 5; // the server allows 15
 let question = "A query from the web page";
+let engine;
+
+function startEngine() {
+  engine = new Worker("worker.js", { type: "module" });
+  engine.ready = new Promise((resolve, reject) => {
+    engine.onmessage = resolve;
+    engine.onerror = reject;
+    setTimeout(reject, 120_000); // when its .wasm file cannot be loaded, Pyodide says nothing and waits for ever
+  });
+}
+
+// What Worker.run() in warehouse.py does: a status, and rows or an error. Only ending the worker stops every query.
+function ask(sql) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      engine.terminate();
+      startEngine();
+      resolve({ status: "timeout", error: `stopped after ${SECONDS} seconds: filter or join less` });
+    }, SECONDS * 1000);
+    engine.onmessage = ({ data }) => {
+      clearTimeout(timer);
+      resolve(JSON.parse(data));
+    };
+    engine.postMessage(sql);
+  });
+}
+
+// The server writes the same line to its trace table before the answer goes out.
+function log(...values) {
+  const id = `q_${crypto.randomUUID().slice(0, 8)}`;
+  const row = $("log").tBodies[0].insertRow(0);
+  for (const value of [id, ...values]) row.insertCell().textContent = value;
+  return id;
+}
 
 // aria-disabled and not disabled: a disabled button loses the keyboard focus.
 const isBusy = () => $("run").getAttribute("aria-disabled") === "true";
@@ -45,24 +80,26 @@ function toTable({ columns, rows }) {
 async function run() {
   if (isBusy()) return;
   setBusy(true);
-  show("Running…", "", "");
+  if (!engine) startEngine();
+  const sql = $("sql").value;
+  show("Starting…", "Your browser loads Python and DuckDB, about 16 MB the first time.", "");
   try {
-    const response = await fetch("/api/query", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sql: $("sql").value, question }),
-    });
-    const reply = await response.json();
-    if (response.ok) {
-      const count = `${reply.row_count.toLocaleString("en-US")} ${reply.row_count === 1 ? "row" : "rows"}`;
-      const cut = reply.truncated ? " (there are more, 1,000 is the limit)" : "";
-      show("ok", `${count}${cut} in ${reply.elapsed_ms} ms.`, `Logged as ${reply.query_id}`, toTable(reply));
+    await engine.ready;
+    show("Running…", "", "");
+    const started = performance.now();
+    const { status, error, columns, rows, truncated } = await ask(sql);
+    const ms = Math.round(performance.now() - started);
+    const logged = `Logged as ${log(status, rows?.length ?? "", ms, question, sql)}`;
+    if (status === "ok") {
+      const count = `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"}`;
+      const cut = truncated ? " (there are more, 1,000 is the limit)" : "";
+      show(status, `${count}${cut} in ${ms} ms.`, logged, toTable({ columns, rows }));
     } else {
-      const [, status, message, id] = reply.error.match(/(rejected|timeout|error): (.*) \[(q_\w+)\]$/s) ?? [];
-      show(status ?? (response.status < 500 ? "Not sent." : "No answer."), message ?? reply.error, id ? `Logged as ${id}` : "");
+      show(status, error, logged);
     }
   } catch {
-    show("No answer.", "The server could not be reached. Try again in a moment.", "");
+    show("No answer.", "Python and DuckDB come from cdn.jsdelivr.net, and could not be loaded. Try again in a moment.", "");
+    engine = null;
   }
   setBusy(false);
 }

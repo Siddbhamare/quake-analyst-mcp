@@ -95,7 +95,8 @@ def export(pipeline: str, folder: Path) -> Path:
     newest = connection.execute("select max(ingested_at_utc) from pipeline.gold.dim_earthquakes").fetchone()[0]
     path = folder / f"gold_snapshot_{newest:%Y%m%d}.duckdb"
     path.unlink(missing_ok=True)
-    connection.execute(f"attach '{path}' as snapshot")
+    # The newest DuckDB for browsers is 1.5, and it cannot read what 2.0 writes by default.
+    connection.execute(f"attach '{path}' as snapshot (storage_version 'v1.5.0')")
     connection.execute("use snapshot")
     for table, (order, meaning, columns) in TABLES.items():
         query = f"create table {table} as select {', '.join(columns)} from pipeline.gold.{table} order by {order}"  # noqa: S608

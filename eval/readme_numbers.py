@@ -27,7 +27,8 @@ if __name__ == "__main__":
     print("DuckDB's scalar functions:", duckdb.sql(FUNCTIONS).fetchall()[0][0])
     for depth in (16, 17, 18):
         nested = "SELECT " + "DATE(" * depth + "'2026-12-25'" + ")" * depth
-        print(f"Parsing {depth} nested DATE( calls: {seconds(sqlglot.parse, nested, read='duckdb'):.1f} s")
+        times = [seconds(sqlglot.parse, nested, read="duckdb") for _ in range(3)]
+        print(f"Parsing {depth} nested DATE( calls: {statistics.median(times):.1f} s, median of 3")
     worker = Worker()
     worker.run("SELECT 1")
     starts = [after_a_kill(worker) for _ in range(20)]

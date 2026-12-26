@@ -59,6 +59,9 @@ pre { margin: 12px 0; padding: 12px; overflow-x: auto; background: var(--page); 
 #result { min-height: 180px; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--grid); }
 #outcome { max-width: none; margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .scroll { max-height: 420px; overflow: auto; }
+details { margin-top: 16px; font-size: 14px; }
+summary { width: fit-content; cursor: pointer; }
+#log td { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
 th { position: sticky; top: 0; background: var(--surface); color: var(--ink-2); font-weight: 500; white-space: nowrap; }

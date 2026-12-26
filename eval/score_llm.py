@@ -28,7 +28,7 @@ TH, YEAR = r"(?:st|nd|rd|th)?", r"(?:,? (\d{4}))?"
 DATE = re.compile(r"\d{4}-\d\d-\d\d")
 QUERY_ID = re.compile(r"q_[0-9a-f]{8}")
 NUMBER = re.compile(  # in "2 M≥4.5 earthquakes" the M is not for million
-    r"(\d[\d,]*(?:\.\d+)?)(?:\s?(thousand|million|billion|mn|bn|K|M|B)\b(?!\s?[≥\d]))?", re.IGNORECASE
+    r"(\d[\d,]*(?:\.\d+)?)(?:\s?(thousand|million|billion|mn|bn|K|M|B)\b(?!\s?[≥>\d]))?", re.IGNORECASE
 )
 LIST_ITEM = re.compile(r"(?<![\w.,])\(?(\d)\)")
 NOT_A_NUMBER = re.compile(r"(?im)^\W*\d+[.)]\W|\btier[- ]1\b")  # "1." at the start of a line, and "tier-1"

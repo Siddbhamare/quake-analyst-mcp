@@ -17,6 +17,8 @@ $ make eval-tools
 
 Two results count as the same if they hold the same rows after rounding to two decimals. Order and column names do not matter.
 
+`make test-page` puts the same 20 questions, and all 122 forbidden queries of the test corpus, to the demo page in Chrome. The page has its own build of DuckDB, version 1.5.1. This also runs on every push, and the page is only published if all of them pass.
+
 The expected rows were not copied from the SQL result and then trusted. [test_gold_answers.py](tests/test_gold_answers.py) works out all 20 again in plain Python, from the raw coordinates of quakes and sites and with a different distance formula.
 
 ## 2. The guard
@@ -47,8 +49,8 @@ calls              240
 ok                 200
 rejected_by_guard  40
 error_rate         0.0
-p50_ms             1.8
-p95_ms             7.6
+p50_ms             2.1
+p95_ms             8.4
 ```
 
 P50 and P95 are over the 200 answered calls. The first call of each pass is the slowest, because it starts the process. These ten are exactly the slowest 5%, so P95 is the slowest of the other 190.
@@ -75,7 +77,7 @@ make score-llm   # free
 
 A question that runs out of budget or gives no usable answer counts as failed. It is never left out. For grounding, a few things count as known without a source: how many rows a cited query returned, the year 2026, the last day of the data, and its lowest magnitude, 4.5.
 
-The scorer compares rows and numbers. It does not read the sentence around them, so a right number next to a wrong name passes. After a run, read the 20 answers once by hand.
+The scorer compares rows and numbers. It does not read the sentence around them, so a right number next to a wrong name passes, and so does a wrong number written as a word, although the model is asked to use digits. After a run, read the 20 answers once by hand.
 
 What this evaluation cannot show: 20 questions are few, one run says little about how much the score varies, and the questions were written by the same author as the tools.
 
@@ -83,4 +85,9 @@ What this evaluation cannot show: 20 questions are few, one run says little abou
 
 ```console
 $ uv run python -m eval.readme_numbers
+DuckDB's scalar functions: 815
+Parsing 16 nested DATE( calls: 1.0 s, median of 3
+Parsing 17 nested DATE( calls: 2.0 s, median of 3
+Parsing 18 nested DATE( calls: 3.6 s, median of 3
+A query that needs a new process: 0.15 s, median of 20
 ```

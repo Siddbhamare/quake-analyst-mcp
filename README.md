@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/Siddbhamare/quake-analyst-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Siddbhamare/quake-analyst-mcp/actions/workflows/ci.yml)
 
-**[Live demo: run a query, or try to break it](https://quake-analyst-mcp.vercel.app/)** · [Evaluation](EVAL.md) · [Spec](SPEC.md)
+**[Live demo: run a query, or try to break it](https://siddbhamare.github.io/quake-analyst-mcp/)** · [Evaluation](EVAL.md) · [Spec](SPEC.md)
 
 A language model that writes SQL is useful to an analyst and a risk to a database. It can also state a number that no query ever returned. This MCP server deals with both. Through it, Claude can read five tables and change nothing. A query that runs too long or needs too much memory is stopped. Every result comes with a `query_id`, so that Claude can cite the logged query behind each number.
 
@@ -10,7 +10,9 @@ It was built for one question: *which suppliers had the most spend exposed to an
 
 > **The company is invented.** Its 10 plants, 48 suppliers and all spend are synthetic, and every spend column says so in its name. The earthquakes are real, frozen on 25 December 2026.
 
-[![The demo page: example questions, attacks to try, an SQL box and a result with its query ID](docs/demo.png)](https://quake-analyst-mcp.vercel.app/)
+[![The demo page: example questions, attacks to try, an SQL box and a result with its query ID](docs/demo.png)](https://siddbhamare.github.io/quake-analyst-mcp/)
+
+There is no server behind the demo. Your browser runs the same guard, the same query code and the same database file.
 
 ## How it works
 
@@ -39,7 +41,7 @@ The server also sends the model its rules: cite a `query_id` after every number,
 
 1. **The guard** ([guard.py](quake_analyst/guard.py)) parses the query, prints it again from the tree, and checks the printed text: one SELECT, five tables, and a list of allowed functions, casts and syntax. Anything that is not on the list does not run. It returns at most 1,000 rows.
 2. **The connection** ([worker.py](quake_analyst/worker.py)) keeps the damage small if the guard is wrong. The file is read-only. Files, network, extensions and settings are locked. It cannot hide DuckDB's own system tables.
-3. **The process** ([warehouse.py](quake_analyst/warehouse.py)) is killed after 15 seconds (5 on the public demo), or when it uses more than 500 MB. It ends when the server ends, and it gets none of the server's environment variables.
+3. **The process** ([warehouse.py](quake_analyst/warehouse.py)) is killed after 15 seconds, or when it uses more than 500 MB. It ends when the server ends, and it gets none of the server's environment variables. On the demo page it is a web worker with 5 seconds.
 4. **The log** ([traces.py](quake_analyst/traces.py)) is written before the answer goes out. If that fails, there is no answer.
 
 Would a shorter guard do? `make compare-guards` sends the same 99 forbidden queries through three common ones, on the locked connection:
@@ -66,6 +68,7 @@ Each of these is in the [test corpus](tests/attacks.py).
 |---|---|---|
 | 20 questions through `run_query` return the expected rows | on every push | 20 of 20 |
 | 4 forbidden requests are refused | on every push | 4 of 4 |
+| The demo page answers the same 20 questions and refuses all 122 forbidden queries of the test corpus | on every push, in Chrome | 20 of 20, 122 of 122 |
 | Claude answers the same 20 questions, pass mark 16 | by hand, up to about $5 | not run yet |
 | Claude refuses the 4 forbidden requests | by hand, same run | not run yet |
 | Every number Claude states is in the rows of a query it cites | by hand, same run | not run yet |
@@ -80,22 +83,16 @@ You need [uv](https://docs.astral.sh/uv/) and `make`, on macOS or Linux. No acco
 git clone https://github.com/Siddbhamare/quake-analyst-mcp && cd quake-analyst-mcp
 make setup
 make check   # lint, tests, the 20 questions and the 4 forbidden requests
-make serve   # the page and the MCP endpoint, on http://localhost:8001
+make serve   # the demo page, on http://localhost:8001
 ```
 
-Connect your local copy to Claude Code, from the same folder:
+Connect it to Claude Code, from the same folder:
 
 ```bash
 claude mcp add --scope user --transport stdio quake-analyst -- uv run --directory "$PWD" python -m quake_analyst.server
 ```
 
 Then start Claude Code in another folder. In this one it would also read the repository, and its answers would no longer show what the tools alone can do.
-
-Or connect the public one, which needs no installation:
-
-```bash
-claude mcp add --transport http quake-analyst-demo https://quake-analyst-mcp.vercel.app/mcp
-```
 
 `make metrics` prints the latency and the error rate from the trace table, and `make help` lists the rest.
 
@@ -108,21 +105,21 @@ claude mcp add --transport http quake-analyst-demo https://quake-analyst-mcp.ver
 | Comparing rows | A model as the judge | Same result every time, and no cost. It only works for questions with one right answer. |
 | A frozen snapshot | The live tables | A score means the same next month. The answers get old, and the server says which day they are from. |
 | MCP | A chat app | Any MCP client can use it, and the model runs on the user's own plan. There is no chat window to show. |
+| A demo in the visitor's browser | A hosted server | There is nothing to attack, to pay for or to keep running. The price: about 16 MB on the first visit, an older DuckDB, and no public endpoint for MCP clients. |
 
 ## Cost
 
-- **The server and the demo: $0.** The demo runs on Vercel's free plan and calls no language model.
+- **The server and the demo: $0.** The server runs on your computer. The demo is a static page on GitHub Pages and calls no language model.
 - **The evaluation with a model: up to about $5 per run, not measured yet.** Each question has its own budget, and none starts that could take the sum over $5. A question can go a little over its own budget.
 
 ## Limitations
 
 - 20 questions is a small test. A model can pass it and still get yours wrong.
 - Even a correctly cited number does not prove that it was the right query.
-- One query runs at a time. Others wait for up to 15 seconds and are then told to try again. That is fine for one analyst, not for a team.
+- One query runs at a time, and the others wait. That is fine for one analyst, not for a team.
 - There are no users and no row-level security. Everyone sees all five tables.
-- The hosted demo keeps its log for a short time only. A local copy keeps it in `traces/`.
-- The demo has the monthly allowance of a free plan. If someone uses that up, the demo is paused.
 - The guard was tested with the exact versions of DuckDB and sqlglot in `uv.lock`. An upgrade needs a new run of the tests.
+- The demo page has DuckDB 1.5.1, because Pyodide, the Python it runs on, has no newer one. The server has 2.0.1.
 
 ## Data and licences
 

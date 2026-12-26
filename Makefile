@@ -1,6 +1,6 @@
 # Run everything from the repo root.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint test eval-tools compare-guards check metrics serve snapshot eval-llm score-llm
+.PHONY: help setup lint test eval-tools compare-guards check metrics page serve test-page snapshot eval-llm score-llm
 
 help: ## list the commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-15s %s\n", $$1, $$2}'
@@ -26,8 +26,14 @@ check: lint test eval-tools ## what CI runs
 metrics: ## P50 and P95 latency and the error rate, from the trace table
 	uv run python -m quake_analyst.metrics
 
-serve: ## the page and the MCP endpoint on http://localhost:8001
-	uv run uvicorn app:app --port 8001
+page: ## pack the code and data that the demo page runs in the browser
+	uv run python -m scripts.pack_page
+
+serve: page ## the demo page on http://localhost:8001
+	uv run python -m http.server 8001 --bind 127.0.0.1 --directory public
+
+test-page: page ## the questions and the attacks once more, on the demo page. Needs Chrome and an internet connection
+	uv run --group page pytest -q tests/browser.py
 
 snapshot: ## freeze the gold tables again: make snapshot PIPELINE=../quake-supplier-exposure/data/quake.duckdb
 	uv run python scripts/export_snapshot.py $(PIPELINE)

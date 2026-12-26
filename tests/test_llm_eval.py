@@ -220,6 +220,7 @@ def test_a_folder_without_results_scores_zero(tmp_path):
         ("There are 5 of them, from M4.5.", [5]),
         ("Both are tier-1 suppliers.", []),
         ("There are 2 M≥4.5 earthquakes.", []),
+        ("There are 2 M>=4.5 earthquakes.", []),
         ("Spend fell to $29.9 mn.", []),
         ("There are 2 rows, up to 25 December 2026, from M4.5.", []),
         ("There are 3 rows.", [3]),
