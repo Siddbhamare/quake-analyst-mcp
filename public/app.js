@@ -34,6 +34,7 @@ function ask(sql) {
   return new Promise((resolve) => {
     const stop = (status, error) => {
       clearTimeout(timer);
+      engine.onerror = null; // Chrome can report an error of an ended worker two seconds later
       engine.terminate();
       startEngine();
       resolve({ status, error });

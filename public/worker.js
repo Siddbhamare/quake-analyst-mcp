@@ -4,8 +4,9 @@ import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyod
 const [python, files] = await Promise.all([
   loadPyodide({ packages: ["duckdb", "pytz"], env: { TZ: "UTC" } }), // DuckDB 1.5 needs pytz for a time with a zone
   fetch("python.zip").then((response) => response.arrayBuffer()),
-  // If a firewall blocks this file, Pyodide says nothing and waits for ever. This request fails instead.
-  fetch("https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.asm.wasm", { method: "HEAD" }),
+  // If this file cannot be loaded, Pyodide says nothing and waits for ever. This request fails instead.
+  fetch("https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.asm.wasm", { method: "HEAD" })
+    .then((response) => response.ok || Promise.reject(response.status)),
 ]);
 python.unpackArchive(files, "zip");
 const answer = python.runPython(`

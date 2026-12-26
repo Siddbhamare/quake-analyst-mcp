@@ -135,6 +135,17 @@ def test_memory_left_by_earlier_queries_does_not_count(monkeypatch):
     assert worker.run("SELECT 2")["rows"] == [[2]]
 
 
+def test_both_tries_share_one_time_limit(monkeypatch):
+    worker = Worker(seconds=1)
+    worker.run("SELECT 1")
+    used, started = worker.child.pid, time.monotonic()
+    os.kill(used, signal.SIGSTOP)
+    late = lambda pid: 10**9 if pid == used and time.monotonic() > started + 0.7 else 0  # noqa: E731
+    monkeypatch.setattr(warehouse, "memory", late)  # so the first try ends after 0.7 of the 1 second
+    assert worker.run(BOMBS["cross join"])["status"] == "timeout"
+    assert time.monotonic() - started < 1.5
+
+
 def test_json_has_no_infinity(worker):
     assert worker.run("SELECT 1 / 0, 0.0 / 0, 1.5::DOUBLE, 1.5::DECIMAL(3, 1)")["rows"] == [[None, None, 1.5, 1.5]]
 

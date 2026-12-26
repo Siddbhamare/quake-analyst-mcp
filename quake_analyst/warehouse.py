@@ -34,10 +34,12 @@ class Worker:
     def run(self, sql: str) -> dict:
         """Always returns a status: ok, rejected, error or timeout."""
         with self.lock:
+            deadline = time.monotonic() + self.seconds  # for both tries together
             # The process can be gone for a reason that has nothing to do with this query, so try twice.
-            return self._ask(sql) or self._ask(sql) or {"status": "error", "error": "the database did not start"}
+            reply = self._ask(sql, deadline) or self._ask(sql, deadline)
+            return reply or {"status": "error", "error": "the database did not start"}
 
-    def _ask(self, sql: str) -> dict | None:
+    def _ask(self, sql: str, deadline: float) -> dict | None:
         new = self.child is None or self.child.poll() is not None
         if new:
             self.child = subprocess.Popen(  # noqa: S603
@@ -55,7 +57,6 @@ class Worker:
             self.child.stdin.flush()
             answer = select.poll()
             answer.register(self.child.stdout, select.POLLIN)
-            deadline = time.monotonic() + self.seconds
             while not answer.poll(50):
                 if memory(self.child.pid) > MAX_PROCESS_BYTES:
                     # Earlier queries leave memory behind. So only a query that is alone in its process is to blame.

@@ -3,6 +3,7 @@
 import functools
 import json
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -85,14 +86,21 @@ def test_a_button_shows_what_it_promises(page, example):
 
 
 def test_the_time_limit_ended_the_worker(page):
-    assert len(page.workers) == 1  # the one of "Run for ever" is gone, two seconds after its time limit
+    limit = time.monotonic() + 10
+    while len(page.workers) > 1 and time.monotonic() < limit:
+        page.wait_for_timeout(100)  # Chrome takes two seconds to end the one of "Run for ever"
+    assert len(page.workers) == 1
 
 
 def test_a_query_that_breaks_the_engine(page):
     """A browser has a smaller stack than the server, which answers this one."""
+    page.evaluate("window.crashed = engine")
     page.locator("#sql").fill("SELECT 1" + " + 1" * 700)
     press(page, "Run query")
     expect(page.locator("#outcome")).to_contain_text("The database says: it crashed")
+    # Chrome can report an error of an ended worker two seconds later. That must not end the new one.
+    late_error = "() => { const now = engine; crashed.dispatchEvent(new Event('error')); return engine === now }"
+    assert page.evaluate(late_error)
     page.locator("#sql").fill("SELECT 2")
     press(page, "Run query")
     expect(page.locator("#rows td")).to_have_text("2")
@@ -127,9 +135,12 @@ def test_the_page_keeps_what_the_visitor_typed_first(page):
     page.unroute("**/examples.json")
 
 
-@pytest.mark.parametrize("file", ["duckdb-*.whl", "pyodide.asm.wasm"])
-def test_a_failed_download_can_be_repeated(page, file):
-    page.route(f"**/{file}", lambda route: route.abort())
+@pytest.mark.parametrize(
+    ("file", "status"), [("duckdb-*.whl", None), ("pyodide.asm.wasm", None), ("pyodide.asm.wasm", 503)]
+)
+def test_a_failed_download_can_be_repeated(page, file, status):
+    failed = {"status": status, "headers": {"access-control-allow-origin": "*"}}
+    page.route(f"**/{file}", lambda route: route.fulfill(**failed) if status else route.abort())
     page.reload()
     expect(page.locator("#outcome")).to_contain_text("could not start", timeout=60_000)
     page.unroute(f"**/{file}")
