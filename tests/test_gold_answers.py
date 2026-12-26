@@ -75,7 +75,7 @@ def answers():
         "q05": quakes_by_week.most_common(1),
         "q06": Counter({s["name"]: spend[s["name"]] for s in exposed}).most_common(5),
         "q07": [[nearest[1]["name"], round(nearest[2], 1)]],
-        "q08": [[sum(spend[s["name"]] for s in exposed if s["country"] == "JP")]],
+        "q08": [[sum(spend[s["name"]] for s in exposed if s["country"] in ("JP", "US"))]],
         "q09": [[len({q["event_id"] for q, _, d in near_plant if q["magnitude"] >= 6 and d <= 300})]],
         "q10": [[weekly_spend["2026-11-02"] - weekly_spend["2026-10-26"]]],
         "q11": [

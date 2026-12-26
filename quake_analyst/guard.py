@@ -4,6 +4,7 @@ Everything is an allowlist. Syntax, functions, cast types and tables that are no
 """
 
 import logging
+import re
 
 import sqlglot
 from sqlglot import exp
@@ -58,6 +59,9 @@ CLOCK = (
     exp.Localtime,
     exp.Localtimestamp,
 )
+# For these names DuckDB calls a function when no column has the name, even if it is in quotes.
+CLOCK_NAMES = {"current_date", "current_time", "current_timestamp", "localtime", "localtimestamp"}
+SESSION_NAMES = {"current_catalog", "current_role", "current_schema", "current_user", "session_user", "user"}
 T = exp.DataType.Type
 TYPES = {
     T.INT,
@@ -71,6 +75,7 @@ TYPES = {
     T.TIMESTAMPNTZ,
     T.TIMESTAMPTZ,
 }
+STRING_OR_NAME = re.compile(r"""'(?:[^']|'')*'|("(?:[^"]|"")*")""")
 
 
 class Rejected(ValueError):
@@ -88,6 +93,10 @@ def validate(sql: str) -> str:
     tree = _parse(final)
     if _render(tree) != final:
         raise Rejected("the query changes meaning when it is rewritten")
+    # Only strings may hold other characters. DuckDB reads a zero-width space as a space, where sqlglot sees one long
+    # word, and the two do not lower-case all letters alike.
+    if re.search(r"[^ -~]", STRING_OR_NAME.sub(r"\1", final)):
+        raise Rejected("use plain ASCII outside of strings")
     for node in tree.walk():
         _check(node)
     return final
@@ -111,16 +120,17 @@ def _render(tree: exp.Expression) -> str:
 
 
 def _check(node: exp.Expression) -> None:
-    if isinstance(node, CLOCK) or (isinstance(node, exp.Anonymous) and node.name.lower() == "now"):
+    name = node.name.lower() if isinstance(node, (exp.Anonymous, exp.Identifier)) else ""
+    if isinstance(node, CLOCK) or name in CLOCK_NAMES or (name == "now" and isinstance(node, exp.Anonymous)):
         raise Rejected(f"the data ends on {AS_OF}: write DATE '{AS_OF}' instead of asking for the current time")
+    if name in SESSION_NAMES:
+        raise Rejected(f"{name} is not allowed")
     if isinstance(node, exp.Anonymous):
-        if node.name.lower() not in UNTYPED_FUNCTIONS:
-            raise Rejected(f"function {node.name.lower()}() is not allowed")
+        if name not in UNTYPED_FUNCTIONS:
+            raise Rejected(f"function {name}() is not allowed")
     elif type(node) not in SYNTAX and type(node) not in FUNCTIONS:
         raise Rejected(f"{node.sql_name() if isinstance(node, exp.Func) else node.key.upper()} is not allowed")
 
-    if isinstance(node, exp.Identifier) and not node.name.isascii():
-        raise Rejected("names must be plain ASCII")  # Python and DuckDB lower-case other letters differently
     if isinstance(node, exp.DataType) and node.this not in TYPES:
         raise Rejected("that type is not allowed in a cast")
     if isinstance(node, exp.With) and node.args.get("recursive"):

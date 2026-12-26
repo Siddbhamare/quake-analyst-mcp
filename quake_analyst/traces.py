@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 ON_VERCEL = "VERCEL" in os.environ  # there, /tmp is the only folder that can be written to, and it does not last
+DEMO_ROWS = 1000  # /tmp is small. Without a limit, a flood of queries would fill it, and then no call gets an answer
 SCHEMA = """
 create table if not exists traces (
     ts          text not null,
@@ -46,5 +47,7 @@ def record(path: Path | None = None, **fields) -> None:
     try:
         with connection:
             connection.execute(INSERT, row)
+            if ON_VERCEL:
+                connection.execute("delete from traces where rowid <= last_insert_rowid() - ?", [DEMO_ROWS])
     finally:
         connection.close()

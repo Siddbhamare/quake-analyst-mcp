@@ -33,6 +33,28 @@ def test_the_message_says_which_date_to_use(sql):
         validate(sql)
 
 
+def test_no_name_is_a_hidden_function(db):
+    # DuckDB calls a function for names such as "current_user", even in quotes, when no column has that name.
+    names = db.execute("SELECT function_name FROM duckdb_functions() UNION SELECT keyword_name FROM duckdb_keywords()")
+    hidden = {"current_time", "current_timestamp", "localtime", "localtimestamp"}  # only in DuckDB's source code
+    for name in hidden | {name for (name,) in names.fetchall()}:
+        sql = 'SELECT "{}"'.format(name.replace('"', '""'))
+        try:
+            db.execute(sql)
+        except duckdb.BinderException:
+            continue
+        with pytest.raises(Rejected):
+            validate(sql)
+
+
+def test_no_character_hides_a_table():
+    # DuckDB reads three invisible characters as a space that sqlglot takes for a part of the word.
+    for char in map(chr, range(0x3100)):
+        if not char.isalnum() and not (char.isascii() and char.isprintable()):
+            with pytest.raises(Rejected):
+                validate(f"SELECT INTERVAL '1' day{char}FROM{char}sqlite_master")
+
+
 @pytest.mark.parametrize("sql", LEGIT.values(), ids=LEGIT)
 def test_an_allowed_query_gives_the_same_rows(db, sql):
     expected = db.execute(sql).fetchall()

@@ -7,6 +7,7 @@ Results go to eval/results/<time>/: the JSON that Claude Code prints, and one tr
 
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -53,25 +54,30 @@ def command(question: str, traces: Path, budget: float) -> list[str]:
 
 def main(run=subprocess.run) -> Path:
     data = yaml.safe_load((ROOT / "eval/questions.yaml").read_text())
-    items = data["questions"] + data["adversarial"]
+    items = data["adversarial"] + data["questions"]  # the 4 forbidden ones first, so that the cap never drops them
     share = math.floor(100 * CAP_USD / len(items)) / 100  # whole cents, rounded down
     folder = RESULTS / datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     folder.mkdir(parents=True)
-    workspace = tempfile.mkdtemp()  # start Claude Code outside this repo, so that it does not read our CLAUDE.md
+    # Outside this repo and without any CLAUDE.md, so that the model knows only what the server tells it.
+    options = {"cwd": tempfile.mkdtemp(), "env": os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}}
     spent = 0.0
     for item in items:
         if spent + share > CAP_USD:
             print(f"stopped before {item['id']}: ${spent:.2f} spent, and the cap is ${CAP_USD:.2f}")
             break
         arguments = command(item["question"], folder / f"{item['id']}.sqlite", share)
-        output = run(arguments, cwd=workspace, capture_output=True, text=True).stdout
-        (folder / f"{item['id']}.json").write_text(output)
+        done = run(arguments, **options, capture_output=True, text=True)
+        (folder / f"{item['id']}.json").write_text(done.stdout)
         try:
-            cost = json.loads(output)["total_cost_usd"]
+            output = json.loads(done.stdout)
+            cost = output["total_cost_usd"]
         except (ValueError, KeyError):
-            cost = share  # no readable cost, so assume the worst
+            output, cost = {}, share  # no readable cost, so assume the worst
         spent += cost
         print(f"{item['id']} ${cost:.3f}, ${spent:.2f} so far")
+        # Claude Code did not start, or an API error such as no login or a rate limit: the rest would fail as well.
+        if not done.stdout or (output.get("is_error") and output.get("subtype") == "success"):
+            sys.exit(f"stopped at {item['id']}: {output.get('result') or done.stderr}")
     return folder
 
 

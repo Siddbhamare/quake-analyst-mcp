@@ -1,6 +1,11 @@
-"""Layer 2, a connection with nothing to give away, and layer 3, a process that can always be killed."""
+"""Layer 2, a connection that cannot write or reach files, and layer 3, a process that can always be killed."""
 
+import os
+import signal
+import subprocess
+import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import duckdb
 import pytest
@@ -67,6 +72,7 @@ def test_a_rejection_and_a_mistake_are_different_things(worker):
     reply = worker.run("SELECT plant_nam FROM plants")
     assert reply["status"] == "error"
     assert "plant_id" in reply["error"]  # DuckDB names the columns that exist, so a model can correct itself
+    assert "LINE" not in reply["error"]  # from there on it quotes the rebuilt query, which nobody typed
 
 
 @pytest.mark.parametrize("sql", BOMBS.values(), ids=BOMBS)
@@ -84,6 +90,31 @@ def test_a_huge_result_is_refused(worker):
     assert "over 1 MB" in worker.run(text)["error"]
 
 
+def test_long_column_names_are_part_of_the_result(worker):
+    wide = f'SELECT 1 AS "{"n" * 4500}"'
+    for _ in range(3):
+        wide = f"SELECT *, *, *, *, *, *, *, * FROM ({wide})"
+    assert "over 1 MB" in worker.run(wide)["error"]
+    assert "over 1 MB" in worker.run(f"{wide} WHERE false")["error"]
+
+
+def test_memory_is_limited_even_while_one_row_is_built():
+    """Python copies this row in one step, and until that is done, the process cannot look at its own size."""
+    text = f"SELECT '\U0001f600{'a' * 3999}' AS s"
+    for _ in range(7):
+        text = f"SELECT s||s||s||s AS s FROM ({text})"
+    sql = f"SELECT s AS a, s AS b, s AS c, s AS d, s AS e, s AS f, s AS g, s AS h FROM ({text})"
+    code = f"""
+import resource
+from quake_analyst.warehouse import Worker
+print(Worker(seconds=5).run({sql!r}))
+print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    reply, peak = run.stdout.splitlines()
+    assert "too much memory" in reply
+    assert int(peak) * (1 if sys.platform == "darwin" else 1024) < 1.5e9
+
+
 def test_json_has_no_infinity(worker):
     assert worker.run("SELECT 1 / 0, 0.0 / 0, 1.5::DOUBLE, 1.5::DECIMAL(3, 1)")["rows"] == [[None, None, 1.5, 1.5]]
 
@@ -91,6 +122,12 @@ def test_json_has_no_infinity(worker):
 def test_dates_are_text(worker):
     reply = worker.run("SELECT DATE '2026-12-21', TIMESTAMP '2026-12-21 08:30:00', INTERVAL 1 DAY")
     assert reply["rows"] == [["2026-12-21", "2026-12-21T08:30:00", "1 day, 0:00:00"]]
+
+
+def test_a_time_with_a_zone_means_the_same_on_every_computer(worker):
+    since = "SELECT count(*) FROM dim_earthquakes WHERE event_time_utc >="
+    expected = worker.run(f"{since} TIMESTAMP '2026-12-20 00:00:00'")["rows"]
+    assert worker.run(f"{since} TIMESTAMPTZ '2026-12-20 00:00:00+00'")["rows"] == expected == [[77]]
 
 
 @pytest.mark.parametrize(
@@ -113,6 +150,45 @@ def test_a_dead_process_is_replaced(worker):
     worker.child.kill()
     worker.child.wait()
     assert worker.run("SELECT 1")["rows"] == [[1]]
+
+
+SERVER = """
+import threading, time
+from quake_analyst.warehouse import Worker
+worker = Worker()
+threading.Thread(target=worker.run, args=[{sql!r}], daemon=True).start()
+time.sleep(1)
+print(worker.child.pid, flush=True)
+time.sleep(60)
+"""
+
+
+def test_a_running_query_does_not_outlive_the_server():
+    """When Claude Code closes, it ends the server. Then nobody is left to stop the query from outside."""
+    command = [sys.executable, "-c", SERVER.format(sql=BOMBS["cross join"])]
+    server = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    query = int(server.stdout.readline())
+    server.kill()
+    try:
+        server.communicate(timeout=3)  # returns when stderr is closed, and the query's process holds it too
+    except subprocess.TimeoutExpired:
+        os.kill(query, signal.SIGKILL)
+        raise
+
+
+def test_nobody_waits_long_for_the_queries_of_others():
+    """And not all at once: the web server has 40 threads, and the page and the other tools need some of them."""
+    worker = Worker(seconds=0.5)
+
+    def wait(_) -> float:
+        started = time.monotonic()
+        assert worker.run("SELECT 1")["error"] == "busy with other queries: try again in a moment"
+        return time.monotonic() - started
+
+    with worker.lock, ThreadPoolExecutor(30) as threads:  # another query is running
+        waits = list(threads.map(wait, range(30)))
+    assert sum(seconds < 0.4 for seconds in waits) == 10
+    assert max(waits) < 1
 
 
 def test_a_process_that_dies_during_a_query_gets_one_more_try(worker, tmp_path):
@@ -138,6 +214,7 @@ def test_the_process_does_not_know_our_environment(monkeypatch):
     environment = curious.run("SELECT 1")
     assert "PYTHONPATH" in environment
     assert "SOME_API_KEY" not in environment
+    assert environment["TZ"] == "UTC"
 
 
 def test_every_forbidden_query_leaves_the_process_alive(worker):

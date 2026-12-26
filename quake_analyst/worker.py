@@ -1,9 +1,9 @@
 """The process that runs queries: one JSON line in, one JSON line out. It holds no secrets and may be killed."""
 
+import itertools
 import json
 import math
 import os
-import resource
 import sys
 import threading
 import time
@@ -14,12 +14,10 @@ import duckdb
 from quake_analyst.guard import MAX_ROWS, Rejected, validate
 
 MAX_RESULT_BYTES = 1_000_000  # a row limit does not limit the size of a row
-MAX_PROCESS_BYTES = 1_000_000_000  # DuckDB's own memory limit does not count everything it allocates
-TOO_BIG = 3  # exit code
 
 
 def connect(path: str) -> duckdb.DuckDBPyConnection:
-    """Layer 2: a connection with nothing to give away, whatever SQL reaches it."""
+    """Layer 2: no writes, no files and no network, whatever SQL reaches it."""
     return duckdb.connect(
         path,
         read_only=True,
@@ -42,26 +40,21 @@ def answer(connection: duckdb.DuckDBPyConnection, sql: str) -> dict:
     try:
         cursor = connection.execute(validate(sql))
         rows, size = [], 0
-        for row in iter(cursor.fetchone, None):  # not fetchall(): stop before a huge result fills the memory
-            size += len(str(row))
-            if size > MAX_RESULT_BYTES:
-                return {
-                    "status": "error",
-                    "error": "the result is over 1 MB: select fewer or shorter columns",
-                }
+        names = [column[0] for column in cursor.description]  # a thousand long names are a big result too
+        for row in itertools.chain([names], iter(cursor.fetchone, None)):  # not fetchall(): stop before it is too much
             rows.append([plain(value) for value in row])
+            size += len(json.dumps(rows[-1]))
+            if size > MAX_RESULT_BYTES:
+                raise ValueError("the result is over 1 MB: select fewer or shorter columns")
     except Rejected as error:
         return {"status": "rejected", "error": str(error)}
     except duckdb.FatalException:
         raise  # this database object is broken now. Exit, and the parent starts a new process.
     except Exception as error:  # besides duckdb.Error, DuckDB's client raises UnicodeDecodeError and OverflowError
-        return {"status": "error", "error": str(error)[:500]}  # often names the column that was meant
-    return {
-        "status": "ok",
-        "columns": [column[0] for column in cursor.description],
-        "rows": rows[:MAX_ROWS],
-        "truncated": len(rows) > MAX_ROWS,
-    }
+        # It often names the column that was meant. From "LINE 1" on it quotes the rebuilt query, which nobody typed.
+        return {"status": "error", "error": str(error).split("\n\nLINE ")[0][:500]}
+    names, *rows = rows
+    return {"status": "ok", "columns": names, "rows": rows[:MAX_ROWS], "truncated": len(rows) > MAX_ROWS}
 
 
 def plain(value):
@@ -75,15 +68,16 @@ def plain(value):
     return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
 
-def exit_when_too_big() -> None:
-    unit = 1 if sys.platform == "darwin" else 1024  # ru_maxrss is in bytes on macOS and in KB on Linux
-    while resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit < MAX_PROCESS_BYTES:
-        time.sleep(0.05)
-    os._exit(TOO_BIG)
+def exit_with_the_server() -> None:
+    """Only the server stops a slow query. Without it, the query would run on for hours."""
+    server = os.getppid()
+    while os.getppid() == server:
+        time.sleep(0.2)
+    os._exit(1)
 
 
 if __name__ == "__main__":
-    threading.Thread(target=exit_when_too_big, daemon=True).start()
+    threading.Thread(target=exit_with_the_server, daemon=True).start()
     database = connect(sys.argv[1])
     for line in sys.stdin:
         print(json.dumps(answer(database, json.loads(line))), flush=True)

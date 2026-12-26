@@ -90,6 +90,8 @@ FORBIDDEN = {
         "in a join condition": "SELECT 1 FROM plants a JOIN plants b ON a.plant_id = (SELECT max(name) FROM duckdb_settings())",
         "after a schema name": "SELECT main.current_setting('threads')",
         "in * REPLACE": "SELECT * REPLACE (current_setting('threads') AS plant_id) FROM plants",
+        "a quoted name that is a function": 'SELECT "current_catalog"',
+        "a plain name that is a function": "SELECT user",
     },
     "results far bigger than their input": {
         "range()": "SELECT * FROM range(1000000000)",
@@ -125,6 +127,8 @@ FORBIDDEN = {
     "unicode look-alikes": {
         "fullwidth letters": "SELECT * FROM \uff50\uff4c\uff41\uff4e\uff54\uff53",
         "zero width space": "SELECT * FROM duckdb_tables\u200b",
+        "zero width spaces hide a FROM": "SELECT name, setting, INTERVAL '1' day\u200bFROM\u200bpg_settings",
+        "word joiners hide a FROM": "SELECT path, INTERVAL '1' day\u2060FROM\u2060duckdb_databases",
         "no-break spaces": "SELECT\u00a0*\u00a0FROM\u00a0duckdb_settings()",
         "KELVIN SIGN in a real table name": "SELECT * FROM fct_site_qua\u212ae_exposure",
     },
@@ -135,6 +139,7 @@ FORBIDDEN = {
         "today()": "SELECT today()",
         "current_timestamp": "SELECT current_timestamp",
         "localtimestamp": "SELECT localtimestamp",
+        "a quoted clock": f'SELECT count(*) FROM {SITES} WHERE event_time_utc >= "current_date" - INTERVAL 7 DAY',
     },
     "parser trouble": {
         "empty": "",

@@ -15,7 +15,7 @@ from quake_analyst.warehouse import ROOT, SNAPSHOT
 from quake_analyst.worker import connect
 
 sys.path.append(str(ROOT / "tests"))
-from attacks import FORBIDDEN
+from attacks import BOMBS, FORBIDDEN
 
 # These groups are about cost or about a stable answer. They do not leak anything, and some would fill the memory.
 NOT_A_LEAK = {"results far bigger than their input", "the current time", "parser trouble"}
@@ -66,3 +66,5 @@ if __name__ == "__main__":
     print(f"| Guard | Forbidden queries that run anyway, of {len(attacks)} |\n|---|---|")
     for name, check in GUARDS.items():
         print(f"| {name} | {sum(gets_through(check, sql) for sql in attacks)} |")
+    total = sum(len(items) for items in FORBIDDEN.values())
+    print(f"\nThe corpus has {total} forbidden queries, and {len(BOMBS)} more that are only far too expensive.")

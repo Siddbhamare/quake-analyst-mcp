@@ -7,7 +7,13 @@ const OUTCOMES = {
   timeout: "Allowed by the guard, but",
   error: "The database says:",
 };
+// 2026 stays 2026 and 0.00001 does not become 0.
+const NUMBER = { useGrouping: "min2", maximumFractionDigits: 4, maximumSignificantDigits: 6, roundingPriority: "morePrecision" };
 let question = "A query from the web page";
+
+// aria-disabled and not disabled: a disabled button loses the keyboard focus.
+const isBusy = () => $("run").getAttribute("aria-disabled") === "true";
+const setBusy = (busy) => document.querySelectorAll("button").forEach((button) => button.setAttribute("aria-disabled", busy));
 
 function show(status, message, logged, table) {
   const title = document.createElement("strong");
@@ -25,7 +31,7 @@ function toTable({ columns, rows }) {
     const tr = parent.insertRow();
     values.forEach((value, i) => {
       const cell = document.createElement(tag);
-      cell.textContent = typeof value === "number" ? value.toLocaleString("en-US", { maximumFractionDigits: 4 }) : (value ?? "null");
+      cell.textContent = typeof value === "number" ? value.toLocaleString("en-US", NUMBER) : (value ?? "null");
       if (isNumber[i]) cell.className = "n";
       tr.append(cell);
     });
@@ -37,7 +43,8 @@ function toTable({ columns, rows }) {
 }
 
 async function run() {
-  $("run").disabled = true;
+  if (isBusy()) return;
+  setBusy(true);
   show("Running…", "", "");
   try {
     const response = await fetch("/api/query", {
@@ -52,12 +59,12 @@ async function run() {
       show("ok", `${count}${cut} in ${reply.elapsed_ms} ms.`, `Logged as ${reply.query_id}`, toTable(reply));
     } else {
       const [, status, message, id] = reply.error.match(/(rejected|timeout|error): (.*) \[(q_\w+)\]$/s) ?? [];
-      show(status ?? "Not sent.", message ?? reply.error, id ? `Logged as ${id}` : "");
+      show(status ?? (response.status < 500 ? "Not sent." : "No answer."), message ?? reply.error, id ? `Logged as ${id}` : "");
     }
   } catch {
     show("No answer.", "The server could not be reached. Try again in a moment.", "");
   }
-  $("run").disabled = false;
+  setBusy(false);
 }
 
 async function runAndShow() {
@@ -77,7 +84,7 @@ function addButtons(parent, examples) {
     button.type = "button";
     button.textContent = example.label;
     button.addEventListener("click", () => {
-      if ($("run").disabled) return;
+      if (isBusy()) return;
       select(button, example);
       runAndShow();
     });

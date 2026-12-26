@@ -11,6 +11,8 @@ def normal(value):
         return round(float(value), 2)
     if isinstance(value, datetime.date):  # a datetime is a kind of date
         return value.isoformat()
+    if isinstance(value, str):
+        return value.removesuffix("T00:00:00")  # date_trunc() returns a day as its midnight
     return value
 
 

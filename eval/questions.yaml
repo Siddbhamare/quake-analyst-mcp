@@ -1,5 +1,6 @@
 # 20 questions with gold SQL and the rows it must return on data/gold_snapshot_20261225.duckdb.
 # tests/test_gold_answers.py works out every answer a second time, in plain Python, without SQL.
+# ranking: the answer is the top of a sorted list, so a model's query may also return what comes after it.
 questions:
   - id: q01
     question: How many distinct M4.5+ earthquakes are in the snapshot?
@@ -7,6 +8,7 @@ questions:
     expected: [[1543]]
 
   - id: q02
+    ranking: true
     question: What was the strongest earthquake in the snapshot? Give its magnitude and place.
     gold_sql: select magnitude, place from dim_earthquakes order by magnitude desc limit 1
     expected: [[7.4, "274 km ESE of Attu Station, Alaska"]]
@@ -22,11 +24,13 @@ questions:
     expected: [[75]]
 
   - id: q05
+    ranking: true
     question: Which week had the most earthquakes, and how many? Give the Monday the week starts on.
     gold_sql: select week_start, count(*) from dim_earthquakes group by week_start order by count(*) desc limit 1
     expected: [["2026-10-19", 288]]
 
   - id: q06
+    ranking: true
     question: >-
       Which 5 suppliers have the highest synthetic annual spend among those exposed at least once?
       Give name and spend.
@@ -37,6 +41,7 @@ questions:
     expected: [["Snavelund Motors", 9800000], ["Belfranque Magnetics", 7600000], ["Dossimund Extrusions", 5200000], ["Crumblewick Encoders", 4700000], ["Opplegrum Plastics", 3400000]]
 
   - id: q07
+    ranking: true
     question: Which plant had the closest quake, and at what distance in km?
     gold_sql: >-
       select p.name, f.distance_km from fct_site_quake_exposure f join plants p on p.plant_id = f.site_id
@@ -45,12 +50,12 @@ questions:
 
   - id: q08
     question: >-
-      What is the total synthetic spend exposed for tier-1 suppliers in Japan over the whole snapshot,
-      counting each supplier once?
+      What is the total synthetic spend of the exposed tier-1 suppliers in Japan and the United States
+      over the whole snapshot, counting each supplier once?
     gold_sql: >-
       select sum(annual_spend_usd_synthetic) from suppliers
-      where country = 'JP' and supplier_id in (select supplier_id from mart_weekly_supplier_exposure)
-    expected: [[29900000]]
+      where country in ('JP', 'US') and supplier_id in (select supplier_id from mart_weekly_supplier_exposure)
+    expected: [[33100000]]
 
   - id: q09
     question: How many earthquakes of magnitude 6 or more were within 300 km of any plant?
@@ -88,6 +93,7 @@ questions:
     expected: [[12]]
 
   - id: q13
+    ranking: true
     question: Which supplier or suppliers were exposed in the most weeks, and in how many weeks?
     gold_sql: >-
       with counts as (
@@ -120,6 +126,7 @@ questions:
     expected: [["CL"], ["GB"], ["IT"], ["NZ"], ["PE"], ["PH"]]
 
   - id: q17
+    ranking: true
     question: >-
       Over the whole snapshot, which plant depends on the most exposed synthetic spend,
       counting each supplier once? Give the plant's name and the amount.
@@ -139,6 +146,7 @@ questions:
     expected: [["Karawang Assembly Plant"], ["Nagoya Servo Plant"], ["Puebla Drive Plant"]]
 
   - id: q19
+    ranking: true
     question: Which earthquake had the most plants and suppliers inside its radius, and how many? Give its place.
     gold_sql: >-
       select d.place, count(*) from fct_site_quake_exposure f join dim_earthquakes d using (event_id)

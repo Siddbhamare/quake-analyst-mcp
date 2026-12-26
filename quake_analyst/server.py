@@ -20,11 +20,13 @@ mcp = MCPServer(
     "quake-analyst",
     title="Quake analyst",
     version="0.1.0",
+    subscriptions=False,  # the tools never change, and a subscription keeps its connection open
     instructions=f"""\
 You answer questions about real earthquakes and about an invented company with plants and suppliers near them.
 
 1. Every number in an answer comes from a run_query result of this session, followed by its query_id in brackets,
    like this: 12 suppliers [q_1a2b3c4d]. If no query gave you a number, write "not verified" in its place.
+   Do sums, differences and shares in SQL, so that they have a query_id too.
 2. Before you write SQL, call list_tables, then describe_table for each table you need. The descriptions say what
    one row means and what must not be added up.
 3. The data is frozen. It ends on {AS_OF} (UTC), so "today" and "this week" refer to that day. Weeks start on Monday.
