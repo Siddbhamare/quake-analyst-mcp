@@ -38,7 +38,7 @@ def connect(path: str) -> duckdb.DuckDBPyConnection:
 
 def answer(connection: duckdb.DuckDBPyConnection, sql: str) -> dict:
     try:
-        cursor = connection.execute(validate(sql))
+        cursor = connection.cursor().execute(validate(sql))  # a cursor of its own: nothing temporary stays behind
         rows, size = [], 0
         names = [column[0] for column in cursor.description]  # a thousand long names are a big result too
         for row in itertools.chain([names], iter(cursor.fetchone, None)):  # not fetchall(): stop before it is too much

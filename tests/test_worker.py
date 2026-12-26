@@ -17,8 +17,8 @@ from quake_analyst.warehouse import SNAPSHOT, Worker
 
 @pytest.fixture(scope="module")
 def worker():
-    worker = Worker(seconds=2)
-    worker.run("SELECT 1")
+    worker = Worker()
+    worker.run("SELECT 1")  # starts the process
     yield worker
     worker.child.kill()
 
@@ -54,6 +54,14 @@ def test_the_connection_alone_stops_harm(sql, tmp_path):
     assert sorted(tmp_path.iterdir()) == before
 
 
+def test_the_connection_forgets_what_a_query_did(monkeypatch):
+    """Temporary views can be made in a read-only database, and one named like a table would fool later queries."""
+    monkeypatch.setattr(child, "validate", lambda sql: sql)
+    with child.connect(str(SNAPSHOT)) as connection:
+        child.answer(connection, "CREATE TEMP VIEW plants AS SELECT 'fake' AS name")
+        assert child.answer(connection, "SELECT count(*) FROM plants")["rows"] == [[10]]
+
+
 def test_rows_columns_and_status(worker):
     reply = worker.run("SELECT plant_id, name FROM plants ORDER BY 1 LIMIT 1")
     assert reply["status"] == "ok"
@@ -76,10 +84,12 @@ def test_a_rejection_and_a_mistake_are_different_things(worker):
 
 
 @pytest.mark.parametrize("sql", BOMBS.values(), ids=BOMBS)
-def test_an_expensive_query_is_stopped(worker, sql):
+def test_an_expensive_query_is_stopped(worker, monkeypatch, sql):
+    monkeypatch.setattr(worker, "seconds", 2)
     started = time.monotonic()
     assert worker.run(sql)["status"] in ("timeout", "error")
     assert time.monotonic() - started < 4
+    monkeypatch.undo()
     assert worker.run("SELECT count(*) FROM plants")["rows"] == [[10]]
 
 
@@ -200,7 +210,7 @@ def test_a_process_that_dies_during_a_query_gets_one_more_try(worker, tmp_path):
 
 def test_a_broken_database_ends_the_process():
     class Broken:
-        def execute(self, sql):
+        def cursor(self):
             raise duckdb.FatalException("database has been invalidated")
 
     with pytest.raises(duckdb.FatalException):

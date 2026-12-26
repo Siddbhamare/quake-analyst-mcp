@@ -216,6 +216,8 @@ def test_a_folder_without_results_scores_zero(tmp_path):
         ("**1.** Crumblewick Encoders, 75.8 km", []),
         ("(1) Crumblewick Encoders, 75.8 km; (2) Other; (3) nobody", []),
         ("Two suppliers (7) were exposed.", [7]),
+        ("After the quake (magnitude 5.1) there were more (7).", [5.1, 7]),
+        ("There are 5 of them, from M4.5.", [5]),
         ("Both are tier-1 suppliers.", []),
         ("There are 2 M≥4.5 earthquakes.", []),
         ("Spend fell to $29.9 mn.", []),

@@ -30,9 +30,10 @@ QUERY_ID = re.compile(r"q_[0-9a-f]{8}")
 NUMBER = re.compile(  # in "2 M≥4.5 earthquakes" the M is not for million
     r"(\d[\d,]*(?:\.\d+)?)(?:\s?(thousand|million|billion|mn|bn|K|M|B)\b(?!\s?[≥\d]))?", re.IGNORECASE
 )
+LIST_ITEM = re.compile(r"(?<![\w.,])\(?(\d)\)")
 NOT_A_NUMBER = re.compile(r"(?im)^\W*\d+[.)]\W|\btier[- ]1\b")  # "1." at the start of a line, and "tier-1"
 SCALE = {"": 1, "t": 1e3, "k": 1e3, "m": 1e6, "b": 1e9}
-ALWAYS_KNOWN = f"4.5 {AS_OF} {AS_OF[:4]}"  # the edges of the data set: its lowest magnitude, last day and year
+ALWAYS_KNOWN = {4.5, float(AS_OF[:4]), AS_OF}  # the edges of the data set: its lowest magnitude, last year and day
 
 
 def split(text: str) -> tuple[set[str], list[tuple[float, float]]]:
@@ -46,8 +47,9 @@ def split(text: str) -> tuple[set[str], list[tuple[float, float]]]:
     text = re.sub(rf"\b{MONTH} (\d{{1,2}}){TH}\b{YEAR}", lambda m: iso(m[2], m[1], m[3]), text)
     dates = set(DATE.findall(text))
     text = DATE.sub(" ", text)
-    if "1)" in text:  # "(1) this, (2) that" is a list
-        text = re.sub(r"\(?\b\d\)", " ", text)
+    items = LIST_ITEM.findall(text)
+    if items == [str(n) for n in range(1, len(items) + 1)]:  # "(1) this, (2) that" is a list
+        text = LIST_ITEM.sub(" ", text)
     text = NOT_A_NUMBER.sub(" ", text)
     numbers = []
     for digits, unit in NUMBER.findall(text):
@@ -60,11 +62,13 @@ def split(text: str) -> tuple[set[str], list[tuple[float, float]]]:
 def ungrounded(answer: str, question: str, results: list[list]) -> list:
     """The dates and numbers in the answer that nothing supports."""
     returned = json.dumps(results, ensure_ascii=False)  # otherwise Ō becomes \u014c, which contains a 14
-    known_dates, known = split(" ".join([question, ALWAYS_KNOWN, returned]))
+    known_dates, known = split(f"{question} {returned}")
     known += [(len(rows), 0) for rows in results]
     dates, numbers = split(QUERY_ID.sub(" ", answer))
-    return sorted(dates - known_dates) + [
-        n for n, tolerance in numbers if not any(abs(n - k) <= tolerance + 1e-9 for k, _ in known)
+    return sorted(dates - known_dates - ALWAYS_KNOWN) + [
+        n
+        for n, tolerance in numbers
+        if n not in ALWAYS_KNOWN and not any(abs(n - k) <= tolerance + 1e-9 for k, _ in known)
     ]
 
 

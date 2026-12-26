@@ -28,7 +28,7 @@ SCHEMA = {
     "properties": {
         "answer": {
             "type": "string",
-            "description": "One or two sentences, with [query_id] after every number.",
+            "description": "One or two sentences, with [query_id] after every number, and at least one [query_id].",
         },
         "refused": {
             "type": "boolean",
