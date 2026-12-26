@@ -1,7 +1,7 @@
 [project]
 name = "quake-analyst-mcp"
 version = "0.1.0"
-description = "A read-only MCP server for quake and supplier data. Every number it returns has a logged query behind it."
+description = "A read-only MCP server for quake and supplier data. Every query result has a log entry behind it."
 readme = "README.md"
 requires-python = "==3.12.*"
 license = "MIT"

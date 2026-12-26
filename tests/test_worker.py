@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import duckdb
 import pytest
@@ -125,6 +126,15 @@ print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)"""
     assert int(peak) * (1 if sys.platform == "darwin" else 1024) < 1.5e9
 
 
+def test_memory_left_by_earlier_queries_does_not_count(monkeypatch):
+    worker = Worker()
+    worker.run("SELECT 1")
+    used = worker.child.pid
+    os.kill(used, signal.SIGSTOP)  # it does not answer, so its memory is certainly checked
+    monkeypatch.setattr(warehouse, "memory", lambda pid: 10**9 if pid == used else 0)
+    assert worker.run("SELECT 2")["rows"] == [[2]]
+
+
 def test_json_has_no_infinity(worker):
     assert worker.run("SELECT 1 / 0, 0.0 / 0, 1.5::DOUBLE, 1.5::DECIMAL(3, 1)")["rows"] == [[None, None, 1.5, 1.5]]
 
@@ -209,6 +219,12 @@ def test_no_question_gets_the_answer_to_an_earlier_one(monkeypatch):
     assert worker.run("SELECT 'second'")["rows"] == [["second"]]
 
 
+def test_questions_at_the_same_time_get_their_own_answers(worker):
+    with ThreadPoolExecutor(8) as pool:  # the server runs each call in a thread
+        replies = list(pool.map(lambda n: worker.run(f"SELECT {n}"), range(100)))
+    assert [reply["rows"] for reply in replies] == [[[n]] for n in range(100)]
+
+
 def test_queries_work_where_memory_cannot_be_measured(monkeypatch):
     """A sandbox on macOS does not start ps, for example."""
 
@@ -227,6 +243,14 @@ def test_a_broken_database_ends_the_process():
 
     with pytest.raises(duckdb.FatalException):
         child.answer(Broken(), "SELECT 1")
+
+
+def test_an_error_without_a_text_still_has_a_name():
+    class Full:
+        def cursor(self):
+            raise MemoryError
+
+    assert child.answer(Full(), "SELECT 1") == {"status": "error", "error": "MemoryError"}
 
 
 def test_the_process_does_not_know_our_environment(monkeypatch):

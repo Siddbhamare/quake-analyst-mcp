@@ -4,7 +4,7 @@
 
 **[Live demo: run a query, or try to break it](https://siddbhamare.github.io/quake-analyst-mcp/)** · [Evaluation](EVAL.md) · [Spec](SPEC.md)
 
-A language model that writes SQL is useful to an analyst and a risk to a database. It can also state a number that no query ever returned. This MCP server deals with both. Through it, Claude can read five tables and change nothing. A query that runs too long or needs too much memory is stopped. Every result comes with a `query_id`, so that Claude can cite the logged query behind each number.
+A language model that writes SQL is useful to an analyst and a risk to a database. It can also state a number that no query ever returned. This MCP server deals with both. Through it, Claude can read five tables and change nothing. A query that runs too long or needs too much memory is stopped. Every query result comes with a `query_id`, so that Claude can cite the logged query behind each number.
 
 It was built for one question: *which suppliers had the most spend exposed to an earthquake this week, and how close was the nearest quake?* The tables come from [quake-supplier-exposure](https://github.com/Siddbhamare/quake-supplier-exposure), a pipeline that loads the USGS earthquake feed every day.
 

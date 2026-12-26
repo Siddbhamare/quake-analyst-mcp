@@ -52,7 +52,8 @@ def answer(connection: duckdb.DuckDBPyConnection, sql: str) -> dict:
         raise  # this database object is broken now. Exit, and the parent starts a new process.
     except Exception as error:  # besides duckdb.Error, DuckDB's client raises UnicodeDecodeError and OverflowError
         # It often names the column that was meant. From "LINE 1" on it quotes the rebuilt query, which nobody typed.
-        return {"status": "error", "error": str(error).split("\n\nLINE ")[0][:500]}
+        text = str(error).split("\n\nLINE ")[0][:500]
+        return {"status": "error", "error": text or type(error).__name__}  # a MemoryError has no text
     names, *rows = rows
     return {"status": "ok", "columns": names, "rows": rows[:MAX_ROWS], "truncated": len(rows) > MAX_ROWS}
 

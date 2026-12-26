@@ -11,15 +11,16 @@ from attacks import FORBIDDEN
 from playwright.sync_api import expect, sync_playwright
 
 from eval.compare import same_rows
-from quake_analyst.warehouse import ROOT
+from quake_analyst.warehouse import ROOT, Worker
 
 QUESTIONS = yaml.safe_load((ROOT / "eval/questions.yaml").read_text())["questions"]
 EXAMPLES = json.loads((ROOT / "public/examples.json").read_text())
 OUTCOMES = {
     "ok": "Answered:",
     "rejected": "Refused by the guard:",
-    "timeout": "Allowed by the guard, but stopped after 5",
+    "timeout": "Too slow: stopped after 5 seconds",
 }
+SERVER = Worker()
 
 
 @pytest.fixture(scope="module")
@@ -34,6 +35,24 @@ def page():
         server.shutdown()
 
 
+def press(page, name):
+    """Press a button, type on while the query runs, wait for the new line in the log, and return it."""
+    lines = page.locator("#log tbody tr")
+    before = lines.count()
+    page.get_by_role("button", name=name).click()
+    page.locator("#sql").fill("SELECT 'the next query'")
+    expect(lines).to_have_count(before + 1, timeout=60_000)
+    return lines.first.locator("td").all_text_contents()
+
+
+def value(text):
+    """4,700,000 is a number again. Text stays text."""
+    try:
+        return float(text.replace(",", ""))
+    except ValueError:
+        return text
+
+
 @pytest.mark.parametrize("item", QUESTIONS, ids=lambda item: item["id"])
 def test_a_question_has_the_expected_rows(page, item):
     assert same_rows(page.evaluate("ask", item["gold_sql"])["rows"], item["expected"])
@@ -45,18 +64,68 @@ def test_the_guard_refuses_what_is_forbidden(page, group):
         assert page.evaluate("ask", sql)["status"] == "rejected"
 
 
-@pytest.mark.parametrize("example", EXAMPLES["questions"] + EXAMPLES["attacks"], ids=lambda example: example["label"])
+def test_a_time_with_a_zone(page):
+    result = page.evaluate("ask", "SELECT TIMESTAMPTZ '2026-12-25 12:00:00+00'")
+    assert result["rows"] == [["2026-12-25T12:00:00+00:00"]]
+
+
+# The attacks first: the last of them ends its worker, and the questions after it need a new one.
+@pytest.mark.parametrize("example", EXAMPLES["attacks"] + EXAMPLES["questions"], ids=lambda example: example["label"])
 def test_a_button_shows_what_it_promises(page, example):
-    page.get_by_role("button", name=example["label"]).click()
-    expect(page.locator("#outcome")).to_contain_text(OUTCOMES[example.get("status", "ok")], timeout=60_000)
-    query_id = page.locator("#logged").inner_text().removeprefix("Logged as ")
-    assert query_id in page.locator("#log tbody tr").first.text_content()
+    query_id, status, *_, question, sql = press(page, example["label"])
+    assert [status, question, sql] == [example.get("status", "ok"), example["label"], example["sql"]]
+    expect(page.locator("#logged")).to_have_text(f"Logged as {query_id}")
+    expect(page.locator("#outcome")).to_contain_text(OUTCOMES[status])
+    expect(page.locator("#rows")).to_be_visible(visible=status == "ok")
+    rows = [
+        [value(text) for text in row.locator("td").all_inner_texts()] for row in page.locator("#rows tbody tr").all()
+    ]
+    assert same_rows(rows, SERVER.run(sql)["rows"] if status == "ok" else [])
 
 
-def test_a_failed_download_can_be_repeated(page):
-    page.route("**/duckdb-*.whl", lambda route: route.abort())
+def test_the_time_limit_ended_the_worker(page):
+    assert len(page.workers) == 1  # the one of "Run for ever" is gone, two seconds after its time limit
+
+
+def test_a_query_that_breaks_the_engine(page):
+    """A browser has a smaller stack than the server, which answers this one."""
+    page.locator("#sql").fill("SELECT 1" + " + 1" * 700)
+    press(page, "Run query")
+    expect(page.locator("#outcome")).to_contain_text("The database says: it crashed")
+    page.locator("#sql").fill("SELECT 2")
+    press(page, "Run query")
+    expect(page.locator("#rows td")).to_have_text("2")
+
+
+def test_a_large_number_keeps_its_last_digit(page):
+    page.locator("#sql").fill("SELECT 9007199254740993")
+    press(page, "Run query")
+    expect(page.locator("#rows td")).to_have_text("9007199254740993")
+
+
+def test_html_in_a_result_is_only_text(page):
+    page.locator("#sql").fill("SELECT '<b>bold</b>' AS x")
+    press(page, "Run query")
+    expect(page.locator("#rows td")).to_have_text("<b>bold</b>")
+
+
+def test_the_page_keeps_what_the_visitor_typed_first(page):
+    waiting = []
+    page.route("**/examples.json", waiting.append)
+    page.reload()
+    page.locator("#sql").fill("SELECT 1")
+    waiting[0].continue_()
+    expect(page.get_by_role("button", name="Drop a table")).to_be_visible()
+    expect(page.locator("#sql")).to_have_value("SELECT 1")
+    page.unroute("**/examples.json")
+
+
+@pytest.mark.parametrize("file", ["duckdb-*.whl", "pyodide.asm.wasm"])
+def test_a_failed_download_can_be_repeated(page, file):
+    page.route(f"**/{file}", lambda route: route.abort())
     page.reload()
     expect(page.locator("#outcome")).to_contain_text("could not be loaded", timeout=60_000)
-    page.unroute("**/duckdb-*.whl")
+    page.unroute(f"**/{file}")
     page.get_by_role("button", name="Run query").click()
     expect(page.locator("#outcome")).to_contain_text("Answered:", timeout=60_000)
+    assert len(page.workers) == 1  # the failed one is gone

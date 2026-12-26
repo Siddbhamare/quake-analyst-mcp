@@ -38,7 +38,8 @@ class Worker:
             return self._ask(sql) or self._ask(sql) or {"status": "error", "error": "the database did not start"}
 
     def _ask(self, sql: str) -> dict | None:
-        if self.child is None or self.child.poll() is not None:
+        new = self.child is None or self.child.poll() is not None
+        if new:
             self.child = subprocess.Popen(  # noqa: S603
                 [*self.command, str(os.getpid())],
                 cwd=ROOT,
@@ -57,7 +58,8 @@ class Worker:
             deadline = time.monotonic() + self.seconds
             while not answer.poll(50):
                 if memory(self.child.pid) > MAX_PROCESS_BYTES:
-                    return {"status": "error", "error": "stopped, because it needed too much memory"}
+                    # Earlier queries leave memory behind. So only a query that is alone in its process is to blame.
+                    return {"status": "error", "error": "stopped, because it needed too much memory"} if new else None
                 if time.monotonic() > deadline:
                     error = f"stopped after {self.seconds:g} seconds: filter or join less"
                     return {"status": "timeout", "error": error}

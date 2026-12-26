@@ -21,7 +21,7 @@ eval-tools: ## the 20 gold queries and the 4 forbidden ones, through the MCP too
 compare-guards: ## the same attacks through three simpler guards
 	uv run python -m eval.compare_guards
 
-check: lint test eval-tools ## what CI runs
+check: lint test eval-tools ## what CI runs, except test-page
 
 metrics: ## P50 and P95 latency and the error rate, from the trace table
 	uv run python -m quake_analyst.metrics

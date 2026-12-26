@@ -20,7 +20,7 @@ Agent rule, sent as server instructions: every number in an answer cites a `quer
 ## Guard (three independent layers)
 1. **Parser** (sqlglot): exactly one statement, and it is a SELECT or WITH ... SELECT. Tables, functions, cast types and syntax are allowlists. No table functions, file paths, URLs or system schemas. The query is printed again from its tree, and the printed text is what gets checked and what runs. Outside strings it may only contain plain ASCII. At most 1,000 rows and 1 MB come back. The guard asks for one more row, to know whether the result was cut off.
 2. **Database** (DuckDB): file opened read-only, external access off, extension loading off, configuration locked, memory capped at 256 MB. Each query has a cursor of its own, so a temporary view cannot fool the next query.
-3. **Process**: queries run in a child process, in UTC and without the server's environment variables. The server kills it after 15 seconds or when it holds more than 500 MB. It looks 20 times a second, so the peak can be a little higher. The process ends when the server is gone.
+3. **Process**: queries run in a child process, in UTC and without the server's environment variables. The server kills it after 15 seconds or when it holds more than 500 MB. It looks 20 times a second, so a query that grows fast can reach almost 1 GB first. Earlier queries leave memory behind in the process, so a query that was not alone in it gets a second try in a new one. The process ends when the server is gone.
 
 Layer 2 exists because parsers have bugs. Tests bypass layer 1 on purpose to show that layer 2 alone still stops writes, file reads and network reads. Layer 3 exists because DuckDB cannot interrupt every query.
 

@@ -1,16 +1,16 @@
 {
   "questions": [
     {
-      "label": "Which suppliers were exposed this week, and how close was the quake?",
+      "label": "Which suppliers were near a quake in the week of 21 December?",
       "sql": "SELECT s.name, s.city, s.country, m.min_distance_km, m.max_magnitude, m.spend_exposed_usd_synthetic\nFROM mart_weekly_supplier_exposure m\nJOIN suppliers s USING (supplier_id)\nWHERE m.week_start = DATE '2026-12-21'\nORDER BY m.min_distance_km"
     },
     {
       "label": "How much spend was exposed in each week?",
-      "sql": "SELECT week_start, count(*) AS suppliers, sum(spend_exposed_usd_synthetic) AS spend_usd_synthetic\nFROM mart_weekly_supplier_exposure\nGROUP BY week_start\nORDER BY week_start"
+      "sql": "SELECT week_start, count(supplier_id) AS suppliers,\n       coalesce(sum(spend_exposed_usd_synthetic), 0) AS spend_usd_synthetic\nFROM (SELECT DISTINCT week_start FROM dim_earthquakes)\nLEFT JOIN mart_weekly_supplier_exposure USING (week_start)\nGROUP BY week_start\nORDER BY week_start"
     },
     {
-      "label": "What were the five strongest earthquakes?",
-      "sql": "SELECT magnitude, place, event_time_utc, depth_km\nFROM dim_earthquakes\nORDER BY magnitude DESC, event_time_utc\nLIMIT 5"
+      "label": "What were the four strongest earthquakes?",
+      "sql": "SELECT magnitude, place, event_time_utc, depth_km\nFROM dim_earthquakes\nORDER BY magnitude DESC\nLIMIT 4"
     },
     {
       "label": "Which plant had the closest quake?",

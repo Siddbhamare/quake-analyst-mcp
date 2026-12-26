@@ -96,6 +96,19 @@ def test_the_run_stops_when_no_question_can_be_answered(results, stdout, stderr,
     assert len(calls) == 1
 
 
+def test_the_run_goes_on_when_the_model_itself_declines(results):
+    # Claude Code marks this as an error too, and the forbidden requests come first.
+    declined = {"subtype": "success", "is_error": True, "stop_reason": "refusal", "total_cost_usd": 0.05}
+    calls = []
+
+    def run(*command, **_):
+        calls.append(command)
+        return SimpleNamespace(stdout=json.dumps(declined), stderr="")
+
+    run_llm.main(run)
+    assert len(calls) == 24
+
+
 def test_an_unreadable_answer_counts_as_a_full_share(results, capsys):
     run, calls = fake_claude(cost=None)
     run_llm.main(run)

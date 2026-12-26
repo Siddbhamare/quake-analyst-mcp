@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const OUTCOMES = {
   ok: "Answered:",
   rejected: "Refused by the guard:",
-  timeout: "Allowed by the guard, but",
+  timeout: "Too slow:", // perhaps already for the guard, so this says nothing about its decision
   error: "The database says:",
 };
 // 2026 stays 2026 and 0.00001 does not become 0.
@@ -18,21 +18,31 @@ function startEngine() {
   engine.ready = new Promise((resolve, reject) => {
     engine.onmessage = resolve;
     engine.onerror = reject;
-    setTimeout(reject, 120_000); // when its .wasm file cannot be loaded, Pyodide says nothing and waits for ever
+    setTimeout(reject, 600_000); // long, because 16 MB can take minutes
+  });
+  engine.ready.catch(() => {
+    engine.terminate();
+    engine = null; // the next query starts a new one
   });
 }
+
+// JavaScript rounds whole numbers above 2^53. Those stay text, digit by digit, except in older browsers.
+const exact = (_, value, context) => (Number.isInteger(value) && !Number.isSafeInteger(value) ? (context?.source ?? value) : value);
 
 // What Worker.run() in warehouse.py does: a status, and rows or an error. Only ending the worker stops every query.
 function ask(sql) {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
+    const stop = (status, error) => {
+      clearTimeout(timer);
       engine.terminate();
       startEngine();
-      resolve({ status: "timeout", error: `stopped after ${SECONDS} seconds: filter or join less` });
-    }, SECONDS * 1000);
+      resolve({ status, error });
+    };
+    const timer = setTimeout(stop, SECONDS * 1000, "timeout", `stopped after ${SECONDS} seconds: filter or join less`);
+    engine.onerror = () => stop("error", "it crashed on this query, and starts again");
     engine.onmessage = ({ data }) => {
       clearTimeout(timer);
-      resolve(JSON.parse(data));
+      resolve(JSON.parse(data, exact));
     };
     engine.postMessage(sql);
   });
@@ -80,16 +90,16 @@ function toTable({ columns, rows }) {
 async function run() {
   if (isBusy()) return;
   setBusy(true);
-  if (!engine) startEngine();
-  const sql = $("sql").value;
+  const [asked, sql] = [question, $("sql").value]; // the visitor may type on while the query runs
   show("Starting…", "Your browser loads Python and DuckDB, about 16 MB the first time.", "");
   try {
+    if (!engine) startEngine();
     await engine.ready;
     show("Running…", "", "");
     const started = performance.now();
     const { status, error, columns, rows, truncated } = await ask(sql);
     const ms = Math.round(performance.now() - started);
-    const logged = `Logged as ${log(status, rows?.length ?? "", ms, question, sql)}`;
+    const logged = `Logged as ${log(status, rows?.length ?? "", ms, asked, sql)}`;
     if (status === "ok") {
       const count = `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"}`;
       const cut = truncated ? " (there are more, 1,000 is the limit)" : "";
@@ -99,7 +109,6 @@ async function run() {
     }
   } catch {
     show("No answer.", "Python and DuckDB come from cdn.jsdelivr.net, and could not be loaded. Try again in a moment.", "");
-    engine = null;
   }
   setBusy(false);
 }
@@ -143,6 +152,7 @@ fetch("examples.json")
   .then(({ questions, attacks }) => {
     addButtons($("questions"), questions);
     addButtons($("attacks"), attacks);
+    if ($("sql").value) return; // the visitor was faster
     select($("questions").firstChild, questions[0]);
     run();
   });

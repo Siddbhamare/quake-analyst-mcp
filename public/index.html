@@ -18,7 +18,7 @@
 <body>
 <header>
   <h1>Quake analyst</h1>
-  <p>An MCP server that lets a language model query a database without being able to break it. Every number it returns points to a logged query.</p>
+  <p>An MCP server that lets a language model query a database without being able to break it. Every query result points to its entry in the log.</p>
   <nav>
     <a href="https://github.com/Siddbhamare/quake-analyst-mcp">Code on GitHub</a>
     <a href="https://siddbhamare.github.io/quake-supplier-exposure/">Dashboard with the same data, live</a>
@@ -37,7 +37,7 @@
 
     <form id="form">
       <label for="sql">SQL</label>
-      <textarea id="sql" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <textarea id="sql" rows="6" required spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
       <div class="row">
         <p class="quiet">Tables: <code>dim_earthquakes</code>, <code>fct_site_quake_exposure</code>, <code>mart_weekly_supplier_exposure</code>, <code>plants</code>, <code>suppliers</code></p>
         <button type="submit" id="run">Run query</button>

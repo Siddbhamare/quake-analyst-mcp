@@ -77,7 +77,9 @@ def main(run=subprocess.run) -> Path:
         spent += cost
         print(f"{item['id']} ${cost:.3f}, ${spent:.2f} so far")
         # Claude Code did not start, or an API error such as no login or a rate limit: the rest would fail as well.
-        if not done.stdout or (output.get("is_error") and output.get("subtype") == "success"):
+        # A model that declines is marked as an error too, but that is an answer, so the run goes on.
+        declined = output.get("stop_reason") == "refusal"
+        if not done.stdout or (output.get("is_error") and output.get("subtype") == "success" and not declined):
             sys.exit(f"stopped at {item['id']}: {output.get('result') or done.stderr}")
     return folder
 
